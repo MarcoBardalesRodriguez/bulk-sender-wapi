@@ -1,7 +1,7 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { Contact, Worker, CampaignMode, ContactStatus, CampaignStats } from '../types';
-import * as supabaseService from '../services/supabaseService';
+import * as pocketbaseService from '../services/pocketbaseService';
 import * as evolutionApiService from '../services/evolutionApiService';
 import {
   DEFAULT_BATCH_SIZE,
@@ -75,7 +75,7 @@ export const useCampaignOrchestrator = () => {
     try {
         const batchSize = isWarmingUp ? WARMUP_BATCH_SIZE : DEFAULT_BATCH_SIZE;
         addLog(`Fetching batch of up to ${batchSize} contacts...`);
-        const batch = await supabaseService.fetchContactsBatch(campaignId, mode, batchSize);
+        const batch = await pocketbaseService.fetchContactsBatch(campaignId, mode, batchSize);
 
         if (batch.length === 0) {
             addLog('No more contacts to process for this campaign. Finished!');
@@ -85,17 +85,17 @@ export const useCampaignOrchestrator = () => {
 
         addLog(`Found ${batch.length} contacts. Locking them with 'Enviando' status.`);
         const contactIds = batch.map(c => c.id);
-        await supabaseService.updateContactsStatus(contactIds, ContactStatus.Sending);
+        await pocketbaseService.updateContactsStatus(contactIds, ContactStatus.Sending);
 
-        const workers = await supabaseService.getActiveWorkers();
+        const workers = await pocketbaseService.getActiveWorkers();
         if (workers.length === 0) {
             addLog('CRITICAL: No active workers found. Pausing campaign.');
             setStatus('Paused');
-            await supabaseService.updateContactsStatus(contactIds, mode === 'Validate' ? ContactStatus.Pending : ContactStatus.Valid); // Revert status
+            await pocketbaseService.updateContactsStatus(contactIds, mode === 'Validate' ? ContactStatus.Pending : ContactStatus.Valid); // Revert status
             return;
         }
         
-        const campaign = await supabaseService.getCampaign(campaignId);
+        const campaign = await pocketbaseService.getCampaign(campaignId);
         if (mode === 'Send' && !campaign?.mensaje) {
             addLog('CRITICAL: Campaign message not found. Pausing campaign.');
             setStatus('Paused');
@@ -146,8 +146,8 @@ export const useCampaignOrchestrator = () => {
         const failureStatus = mode === 'Validate' ? ContactStatus.Invalid : ContactStatus.Failed;
 
         await Promise.all([
-            supabaseService.updateContactsStatus(successfulUpdates, successStatus, workerAssignments),
-            supabaseService.updateContactsStatus(failedUpdates, failureStatus, workerAssignments),
+            pocketbaseService.updateContactsStatus(successfulUpdates, successStatus, workerAssignments),
+            pocketbaseService.updateContactsStatus(failedUpdates, failureStatus, workerAssignments),
         ]);
         
         setStats(prev => ({
@@ -177,7 +177,7 @@ export const useCampaignOrchestrator = () => {
     }
     setLogs([]);
     addLog(`Starting campaign ${campaignId} in '${mode}' mode.`);
-    const total = await supabaseService.getTotalContactsForCampaign(campaignId);
+    const total = await pocketbaseService.getTotalContactsForCampaign(campaignId);
     setStats({ total, processed: 0, success: 0, failed: 0 });
     addLog(`Found ${total} total contacts for this campaign.`);
     setStatus('Running');
