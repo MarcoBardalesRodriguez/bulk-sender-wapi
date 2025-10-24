@@ -1,0 +1,5 @@
+{
+  "name": "Frontend-Driven Messaging Engine",
+  "description": "An orchestration UI for a bulk messaging system that runs entirely in the browser. It uses Supabase for state management and coordinates a pool of Evolution API workers to validate contacts and send messages in controlled batches.",
+  "requestFramePermissions": []
+}
