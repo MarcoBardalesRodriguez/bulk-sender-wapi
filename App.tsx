@@ -3,6 +3,7 @@ import React from 'react';
 import { useCampaignOrchestrator } from './hooks/useCampaignOrchestrator';
 import { CampaignControls } from './components/CampaignControls';
 import { StatsDisplay } from './components/StatsDisplay';
+import { WorkerStatus } from './components/WorkerStatus';
 import { LogViewer } from './components/LogViewer';
 
 function App() {
@@ -13,6 +14,7 @@ function App() {
     status,
     logs,
     stats,
+    workers,
     startCampaign,
     pauseCampaign,
     resumeCampaign
@@ -45,6 +47,7 @@ function App() {
               onResume={resumeCampaign}
             />
             <StatsDisplay stats={stats} status={status} />
+            <WorkerStatus workers={workers} />
           </div>
           <div className="lg:col-span-3">
             <LogViewer logs={logs} />

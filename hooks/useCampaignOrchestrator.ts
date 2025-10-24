@@ -19,6 +19,7 @@ export const useCampaignOrchestrator = () => {
   const [status, setStatus] = useState<'Idle' | 'Running' | 'Paused' | 'Finished' | 'Sleeping'>('Idle');
   const [logs, setLogs] = useState<string[]>([]);
   const [stats, setStats] = useState<CampaignStats>({ total: 0, processed: 0, success: 0, failed: 0 });
+  const [workers, setWorkers] = useState<Worker[]>([]);
 
   const stateRef = useRef({ status });
   stateRef.current.status = status;
@@ -207,6 +208,21 @@ export const useCampaignOrchestrator = () => {
     };
   }, []);
   
+  // Efecto para cargar los workers activos al montar el componente
+  useEffect(() => {
+    const fetchInitialWorkers = async () => {
+      try {
+        addLog("Buscando workers activos al iniciar...");
+        const activeWorkers = await pocketbaseService.getActiveWorkers();
+        setWorkers(activeWorkers);
+        addLog(`Se encontraron ${activeWorkers.length} workers activos.`);
+      } catch (error) {
+        addLog(`Error al buscar workers: ${(error as Error).message}`);
+      }
+    };
+    fetchInitialWorkers();
+  }, [addLog]);
+
   return {
     campaignId, setCampaignId,
     mode, setMode,
@@ -214,6 +230,7 @@ export const useCampaignOrchestrator = () => {
     status,
     logs,
     stats,
+    workers,
     startCampaign,
     pauseCampaign,
     resumeCampaign
