@@ -1,4 +1,12 @@
+// --- Configuración Global de la API ---
+export const INSTANCE_NAME = 'i51908885481';
+export const API_KEY = 'AE3011B66576-4554-813A-D455A6AA8861'; 
+export const BASE_URL = 'https://main.ipanplataforma.com';
+export const RECIPIENT_NUMBER = '51925214315'; 
 
+
+
+// --- ...
 export const DEFAULT_BATCH_SIZE = 20;
 export const WARMUP_BATCH_SIZE = 5;
 

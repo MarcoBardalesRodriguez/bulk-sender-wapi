@@ -1,6 +1,6 @@
 
 import { pb } from './pocketbaseClient';
-import { Contact, Worker, Campaign, CampaignMode, ContactStatus } from '../types';
+import { Contact, Worker, Campaign, CampaignMode, ContactStatus, CampaignStats } from '../types';
 
 export const getActiveWorkers = async (): Promise<Worker[]> => {
   try {
@@ -17,7 +17,7 @@ export const getActiveWorkers = async (): Promise<Worker[]> => {
 export const getCampaign = async (campaignId: string): Promise<Campaign | null> => {
   try {
     // PocketBase usa 'campanas' en lugar de 'campañas' por convención.
-    const data = await pb.collection('campanas').getOne<Campaign>(campaignId);
+    const data = await pb.collection('campaign').getOne<Campaign>(campaignId);
     return data;
   } catch (error) {
     // PocketBase lanza un error 404 si no se encuentra, lo cual es un caso de uso esperado.
@@ -32,11 +32,11 @@ export const getCampaign = async (campaignId: string): Promise<Campaign | null> 
 
 
 export const fetchContactsBatch = async (campaignId: string, mode: CampaignMode, batchSize: number): Promise<Contact[]> => {
-  const statusToFetch = mode === 'Validate' ? ContactStatus.Pending : ContactStatus.Valid;
+  const statusToFetch = mode === 'Validate' ? "pendiente" : "valido";
 
   try {
     const result = await pb.collection('contacts').getList<Contact>(1, batchSize, {
-      filter: `campaña_id = "${campaignId}" && estado = "${statusToFetch}"`,
+      filter: `campaign_id = "${campaignId}" && estado = "${statusToFetch}"`,
     });
     return result.items;
   } catch (error) {
@@ -50,12 +50,12 @@ export const updateContactsStatus = async (contactIds: string[], status: Contact
 
   // PocketBase no tiene un 'upsert' masivo, por lo que realizamos las actualizaciones en paralelo.
   const updatePromises = contactIds.map(id => {
-    const dataToUpdate: Partial<Contact> & { fecha_actualizacion: string } = {
+    const dataToUpdate: Partial<Contact> & { updated: string } = {
       estado: status,
-      fecha_actualizacion: new Date().toISOString(),
+      updated: new Date().toISOString(),
     };
     if (workerIds && workerIds[id]) {
-      dataToUpdate.trabajador_id = workerIds[id];
+      dataToUpdate.worker_id = workerIds[id];
     }
     return pb.collection('contacts').update(id, dataToUpdate);
   });
@@ -72,7 +72,7 @@ export const getTotalContactsForCampaign = async (campaignId: string): Promise<n
   try {
     // Obtenemos una lista con 1 elemento solo para acceder al total de items.
     const result = await pb.collection('contacts').getList(1, 1, {
-      filter: `campaña_id = "${campaignId}"`,
+      filter: `campaign_id = "${campaignId}"`,
       // No necesitamos los datos, solo el conteo.
       fields: 'id', 
     });
@@ -81,4 +81,53 @@ export const getTotalContactsForCampaign = async (campaignId: string): Promise<n
     console.error('Error getting total contacts count:', error);
     return 0;
   }
+};
+
+export const getCampaignStats = async (campaignId: string): Promise<CampaignStats> => {
+  if (!campaignId) {
+    return { total: 0, processed: 0, success: 0, failed: 0 };
+  }
+
+  // Helper para obtener el conteo para un filtro específico
+  const getCount = async (filter: string): Promise<number> => {
+    try {
+      const result = await pb.collection('contacts').getList(1, 1, { filter, fields: 'id' });
+      return result.totalItems;
+    } catch (error) {
+      console.error(`Error getting count for filter "${filter}":`, error);
+      return 0;
+    }
+  };
+
+  const baseFilter = `campana_id = "${campaignId}"`;
+
+  // Realizamos las consultas en paralelo para mayor eficiencia
+  const [total, pending, valid, sent, invalid, failed_send] = await Promise.all([
+    getCount(baseFilter),
+    getCount(`${baseFilter} && estado = "pendiente"`),
+    getCount(`${baseFilter} && estado = "valido"`),
+    getCount(`${baseFilter} && estado = "enviado"`),
+    getCount(`${baseFilter} && estado = "invalido"`),
+    getCount(`${baseFilter} && estado = "fallo_envio"`),
+  ]);
+
+  // Los contactos procesados son todos aquellos que ya no están en estado 'Pendiente'.
+  const processed = total - pending;
+  // Los éxitos totales son la suma de los que se validaron bien y los que se enviaron bien.
+  const totalSuccess = valid + sent;
+  // Los fallos totales son la suma de los que eran inválidos y los que fallaron al enviar.
+  const totalFailed = invalid + failed_send;
+
+  return {
+    total,
+    processed,
+    success: totalSuccess, // Éxito general
+    failed: totalFailed,   // Fallo general
+    // Desglose para la UI
+    pending,
+    valid,
+    sent,
+    invalid,
+    failed_send,
+  };
 };

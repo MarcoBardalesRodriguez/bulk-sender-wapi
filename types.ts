@@ -1,33 +1,39 @@
 
-export enum ContactStatus {
-  Pending = 'Pendiente',
-  Valid = 'Valido',
-  Invalid = 'Invalido',
-  Sending = 'Enviando',
-  Sent = 'Enviado',
-  Failed = 'Fallo_Envio',
-}
+/**
+ * Representa el estado de un contacto individual en la base de datos.
+ */
+export type ContactStatus = 'pendiente' | 'enviando' | 'enviado' | 'valido' | 'invalido' | 'fallo_envio';
+
+/**
+ * Representa el estado general del orquestador de la campaña.
+ */
+export type CampaignStatus = 'Idle' | 'Running' | 'Paused' | 'Sleeping' | 'Finished';
+
 
 export interface Contact {
   id: string;
-  numero_telefono: string;
-  campaña_id: string;
+  campaign_id: string | null;
+  worker_id: string | null;
+  numero: string;
   estado: ContactStatus;
-  trabajador_id: string | null;
-  fecha_actualizacion: string;
+  updated: string;
 }
 
 export interface Worker {
   id: string;
-  url_base: string;
-  api_key: string;
+  instancia: string;
+  key: string;
+  server: string;
+  entrenamiento: boolean;
   activo: boolean;
 }
 
 export interface Campaign {
   id: string;
-  nombre_campaña: string;
+  nombre: string;
   mensaje: string;
+  activo: boolean;
+  configuracion: string;
 }
 
 export type CampaignMode = 'Validate' | 'Send';
@@ -35,6 +41,12 @@ export type CampaignMode = 'Validate' | 'Send';
 export interface CampaignStats {
   total: number;
   processed: number;
-  success: number;
-  failed: number;
+  success: number; // Para estadísticas en tiempo real
+  failed: number;  // Para estadísticas en tiempo real
+  // Para estadísticas generales
+  pending?: number;
+  valid?: number;
+  sent?: number;
+  invalid?: number;
+  failed_send?: number;
 }

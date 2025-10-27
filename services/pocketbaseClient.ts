@@ -9,6 +9,3 @@ if (pocketbaseUrl === 'http://127.0.0.1:8090') {
 }
 
 export const pb = new PocketBase(pocketbaseUrl);
-
-// Opcional: Autenticación como admin si tus reglas de API lo requieren.
-// pb.admins.authWithPassword('admin@example.com', 'YOUR_ADMIN_PASSWORD');

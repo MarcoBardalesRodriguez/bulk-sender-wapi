@@ -5,6 +5,7 @@ import { CampaignControls } from './components/CampaignControls';
 import { StatsDisplay } from './components/StatsDisplay';
 import { WorkerStatus } from './components/WorkerStatus';
 import { LogViewer } from './components/LogViewer';
+import { OverallStatsDisplay } from './components/OverallStatsDisplay';
 
 function App() {
   const {
@@ -14,10 +15,14 @@ function App() {
     status,
     logs,
     stats,
+    overallStats,
     workers,
     startCampaign,
     pauseCampaign,
-    resumeCampaign
+    resumeCampaign,
+    stopCampaign,
+    refreshWorkers,
+    refreshStats,
   } = useCampaignOrchestrator();
 
   return (
@@ -45,9 +50,12 @@ function App() {
               onStart={startCampaign}
               onPause={pauseCampaign}
               onResume={resumeCampaign}
+              onStop={stopCampaign}
+              onRefreshStats={refreshStats}
             />
+            {overallStats && <OverallStatsDisplay stats={overallStats} />}
             <StatsDisplay stats={stats} status={status} />
-            <WorkerStatus workers={workers} />
+            <WorkerStatus workers={workers} onRefreshWorkers={refreshWorkers} /> {/* Pasamos la función al componente */}
           </div>
           <div className="lg:col-span-3">
             <LogViewer logs={logs} />

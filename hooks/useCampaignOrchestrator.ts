@@ -1,6 +1,6 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Contact, Worker, CampaignMode, ContactStatus, CampaignStats } from '../types';
+import { CampaignStatus, Worker, CampaignMode, CampaignStats } from '../types';
 import * as pocketbaseService from '../services/pocketbaseService';
 import * as evolutionApiService from '../services/evolutionApiService';
 import {
@@ -16,9 +16,10 @@ export const useCampaignOrchestrator = () => {
   const [campaignId, setCampaignId] = useState<string>('');
   const [mode, setMode] = useState<CampaignMode>('Validate');
   const [isWarmingUp, setIsWarmingUp] = useState<boolean>(false);
-  const [status, setStatus] = useState<'Idle' | 'Running' | 'Paused' | 'Finished' | 'Sleeping'>('Idle');
+  const [status, setStatus] = useState<CampaignStatus>('Idle');
   const [logs, setLogs] = useState<string[]>([]);
   const [stats, setStats] = useState<CampaignStats>({ total: 0, processed: 0, success: 0, failed: 0 });
+  const [overallStats, setOverallStats] = useState<CampaignStats | null>(null);
   const [workers, setWorkers] = useState<Worker[]>([]);
 
   const stateRef = useRef({ status });
@@ -29,6 +30,12 @@ export const useCampaignOrchestrator = () => {
   const addLog = useCallback((message: string) => {
     const timestamp = new Date().toLocaleTimeString();
     setLogs(prev => [`[${timestamp}] ${message}`, ...prev.slice(0, 99)]);
+  }, []);
+
+  // Wrapper para limpiar las stats generales cuando cambia el ID de campaña
+  const handleSetCampaignId = useCallback((id: string) => {
+    setCampaignId(id);
+    setOverallStats(null);
   }, []);
 
   const checkOperatingHours = useCallback(() => {
@@ -86,13 +93,13 @@ export const useCampaignOrchestrator = () => {
 
         addLog(`Found ${batch.length} contacts. Locking them with 'Enviando' status.`);
         const contactIds = batch.map(c => c.id);
-        await pocketbaseService.updateContactsStatus(contactIds, ContactStatus.Sending);
+        await pocketbaseService.updateContactsStatus(contactIds, 'enviando');
 
         const workers = await pocketbaseService.getActiveWorkers();
         if (workers.length === 0) {
             addLog('CRITICAL: No active workers found. Pausing campaign.');
             setStatus('Paused');
-            await pocketbaseService.updateContactsStatus(contactIds, mode === 'Validate' ? ContactStatus.Pending : ContactStatus.Valid); // Revert status
+            await pocketbaseService.updateContactsStatus(contactIds, mode === 'Validate' ? "pendiente" : "valido"); // Revert status
             return;
         }
         
@@ -110,10 +117,10 @@ export const useCampaignOrchestrator = () => {
             const process = async () => {
                 await new Promise(resolve => setTimeout(resolve, Math.random() * PAUSE_BETWEEN_MESSAGES_MS));
                 if (mode === 'Validate') {
-                    const result = await evolutionApiService.validateContact(contact.numero_telefono, worker);
+                    const result = await evolutionApiService.validateContact(worker, contact.numero);
                     return { contactId: contact.id, workerId: worker.id, success: result.exists };
                 } else {
-                    await evolutionApiService.sendMessage(contact.numero_telefono, campaign!.mensaje, worker);
+                    await evolutionApiService.sendMessage(worker, contact.numero, campaign!.mensaje);
                     return { contactId: contact.id, workerId: worker.id, success: true };
                 }
             };
@@ -143,22 +150,27 @@ export const useCampaignOrchestrator = () => {
         });
         
         addLog('Updating contact statuses in database...');
-        const successStatus = mode === 'Validate' ? ContactStatus.Valid : ContactStatus.Sent;
-        const failureStatus = mode === 'Validate' ? ContactStatus.Invalid : ContactStatus.Failed;
+        const successStatus = mode === 'Validate' ? "valido" : "enviado";
+        const failureStatus = mode === 'Validate' ? "invalido" : "fallo_envio";
 
         await Promise.all([
             pocketbaseService.updateContactsStatus(successfulUpdates, successStatus, workerAssignments),
             pocketbaseService.updateContactsStatus(failedUpdates, failureStatus, workerAssignments),
         ]);
         
+        // Lógica mejorada para actualizar estadísticas en tiempo real
+        const batchSuccessCount = successfulUpdates.length;
+        const batchFailedCount = failedUpdates.length;
+
         setStats(prev => ({
             ...prev,
-            processed: prev.processed + batch.length,
-            success: prev.success + successfulUpdates.length,
-            failed: prev.failed + failedUpdates.length,
+            // Aseguramos que 'processed' no exceda el total
+            processed: Math.min(prev.processed + batch.length, prev.total),
+            success: prev.success + batchSuccessCount,
+            failed: prev.failed + batchFailedCount,
         }));
         
-        addLog(`Batch finished. Success: ${successfulUpdates.length}, Failed: ${failedUpdates.length}.`);
+        addLog(`Batch finished. Success: ${batchSuccessCount}, Failed: ${batchFailedCount}.`);
 
     } catch (error) {
         addLog(`An unexpected error occurred: ${(error as Error).message}. Pausing.`);
@@ -200,6 +212,38 @@ export const useCampaignOrchestrator = () => {
     processBatch();
   }, [addLog]);
 
+  const stopCampaign = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    setStatus('Finished');
+    addLog('Campaña finalizada forzosamente por el usuario.');
+  }, [addLog]);
+
+  const refreshWorkers = useCallback(async () => {
+    addLog("Refrescando lista de workers activos...");
+    try {
+      const activeWorkers = await pocketbaseService.getActiveWorkers();
+      setWorkers(activeWorkers);
+      addLog(`Se encontraron ${activeWorkers.length} workers activos.`);
+    } catch (error) {
+      addLog(`Error al refrescar workers: ${(error as Error).message}`);
+    }
+  }, [addLog]);
+
+  const refreshStats = useCallback(async () => {
+    if (!campaignId) {
+      addLog("Por favor, introduce un ID de campaña para obtener estadísticas.");
+      return;
+    }
+    addLog(`Obteniendo estadísticas para la campaña ${campaignId}...`);
+    const newStats = await pocketbaseService.getCampaignStats(campaignId);
+    setOverallStats(newStats);
+    addLog("Estadísticas actualizadas.");
+  }, [campaignId, addLog]);
+
+
   useEffect(() => {
     return () => { // Cleanup on unmount
       if (timeoutRef.current) {
@@ -211,28 +255,25 @@ export const useCampaignOrchestrator = () => {
   // Efecto para cargar los workers activos al montar el componente
   useEffect(() => {
     const fetchInitialWorkers = async () => {
-      try {
-        addLog("Buscando workers activos al iniciar...");
-        const activeWorkers = await pocketbaseService.getActiveWorkers();
-        setWorkers(activeWorkers);
-        addLog(`Se encontraron ${activeWorkers.length} workers activos.`);
-      } catch (error) {
-        addLog(`Error al buscar workers: ${(error as Error).message}`);
-      }
+      refreshWorkers(); // Usamos la nueva función para cargar los workers iniciales
     };
     fetchInitialWorkers();
-  }, [addLog]);
+  }, [refreshWorkers]);
 
   return {
-    campaignId, setCampaignId,
+    campaignId, setCampaignId: handleSetCampaignId,
     mode, setMode,
     isWarmingUp, setIsWarmingUp,
     status,
     logs,
     stats,
+    overallStats,
     workers,
     startCampaign,
     pauseCampaign,
-    resumeCampaign
+    resumeCampaign,
+    stopCampaign,
+    refreshWorkers, // Exponemos la función refreshWorkers
+    refreshStats,
   };
 };

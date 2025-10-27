@@ -3,12 +3,21 @@ import { Worker } from '../types';
 
 interface WorkerStatusProps {
   workers: Worker[];
+  onRefreshWorkers: () => void; // Nueva prop para la función de refresco
 }
 
-export const WorkerStatus: React.FC<WorkerStatusProps> = ({ workers }) => {
+export const WorkerStatus: React.FC<WorkerStatusProps> = ({ workers, onRefreshWorkers }) => {
   return (
     <div className="p-6 bg-gray-800 rounded-lg shadow-lg">
-      <h2 className="text-2xl font-bold text-white mb-4">Estado de los Workers</h2>
+      <div className="flex justify-between items-center mb-4">
+        <h2 className="text-2xl font-bold text-white">Estado de los Workers</h2>
+        <button
+          onClick={onRefreshWorkers}
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium transition-colors duration-200"
+        >
+          Recargar Workers
+        </button>
+      </div>
       {workers.length > 0 ? (
         <ul className="space-y-3">
           {workers.map((worker) => (
