@@ -91,7 +91,12 @@ export const getCampaignStats = async (campaignId: string): Promise<CampaignStat
   // Helper para obtener el conteo para un filtro específico
   const getCount = async (filter: string): Promise<number> => {
     try {
-      const result = await pb.collection('contacts').getList(1, 1, { filter, fields: 'id' });
+      const result = await pb.collection('contacts').getList(1, 1, {
+        filter,
+        fields: 'id',
+        // Deshabilita la cancelación automática para permitir llamadas en paralelo
+        requestKey: null,
+      });
       return result.totalItems;
     } catch (error) {
       console.error(`Error getting count for filter "${filter}":`, error);
@@ -99,7 +104,7 @@ export const getCampaignStats = async (campaignId: string): Promise<CampaignStat
     }
   };
 
-  const baseFilter = `campana_id = "${campaignId}"`;
+  const baseFilter = `campaign_id = "${campaignId}"`;
 
   // Realizamos las consultas en paralelo para mayor eficiencia
   const [total, pending, valid, sent, invalid, failed_send] = await Promise.all([

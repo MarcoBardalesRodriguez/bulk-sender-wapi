@@ -167,7 +167,7 @@ async function sendPollMessage() {
  * Descomenta la función que deseas ejecutar.
  */
 (async () => {
-//   await sendListMessage();
+  await sendListMessage();
 //   await sendButtonsMessage();
-  await sendPollMessage();
+  // await sendPollMessage();
 })();
