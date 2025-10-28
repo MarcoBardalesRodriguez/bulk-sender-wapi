@@ -33,7 +33,7 @@ export interface Campaign {
   nombre: string;
   mensaje: string;
   activo: boolean;
-  configuracion: string;
+  configuracion: Record<string, any>;
 }
 
 export type CampaignMode = 'Validate' | 'Send';

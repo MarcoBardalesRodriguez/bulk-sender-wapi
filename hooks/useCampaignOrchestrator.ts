@@ -113,15 +113,24 @@ export const useCampaignOrchestrator = () => {
         if (activeWorkers.length === 0) {
             addLog('CRITICAL: No active workers found. Pausing campaign.');
             setStatus('Paused');
+            addLog(`Reverting status for ${contactIds.length} contacts.`);
             await pocketbaseService.updateContactsStatus(contactIds, mode === 'Validate' ? "pendiente" : "valido"); // Revert status
             return;
         }
         
         const campaign = await pocketbaseService.getCampaign(campaignId); // Fetch campaign details
-        if (mode === 'Send' && (!campaign || !campaign.mensaje)) {
-            addLog('CRITICAL: Campaign message not found. Pausing campaign.');
+        if (mode === 'Send' && (!campaign || !campaign.configuracion)) {
+            addLog('CRITICAL: Campaign configuration (payload) not found. Pausing campaign.');
             setStatus('Paused');
+            addLog(`Reverting status for ${contactIds.length} contacts due to missing configuration.`);
+            await pocketbaseService.updateContactsStatus(contactIds, 'valido');
             return;
+        }
+
+        // El SDK de PocketBase ya parsea el campo JSON, por lo que `campaign.configuracion` es un objeto.
+        const messagePayload = mode === 'Send' ? campaign!.configuracion : null;
+        if (mode === 'Send' && messagePayload) {
+            addLog('Successfully loaded campaign message configuration.');
         }
 
         addLog(`Processing ${batch.length} contacts with ${activeWorkers.length} workers.`);
@@ -138,8 +147,12 @@ export const useCampaignOrchestrator = () => {
                     const result = await evolutionApiService.validateContact(worker, contact.numero);
                     return { contactId: contact.id, workerId: worker.id, success: result.exists };
                 } else {
-                    // Use sendTextMessage as per previous fix
-                    const result = await evolutionApiService.sendMessage(worker, contact.numero);
+                    if (!messagePayload) {
+                        throw new Error('Message payload is not available for sending.');
+                    }
+                    // Construye el payload final para este contacto específico
+                    const contactPayload = { ...messagePayload, number: contact.numero };
+                    const result = await evolutionApiService.sendPayload(worker, 'sendList', contactPayload);
                     return { contactId: contact.id, workerId: worker.id, success: result.success };
                 }
             };
@@ -155,11 +168,13 @@ export const useCampaignOrchestrator = () => {
         results.forEach(res => {
             if (res.status === 'fulfilled' && res.value.success) {
                 successfulUpdates.push(res.value.contactId);
+                addLog(`SUCCESS: Contact ${res.value.contactId} processed by worker ${res.value.workerId}.`);
                 workerAssignments[res.value.contactId] = res.value.workerId;
             } else {
                 const contactId = res.status === 'fulfilled' ? res.value.contactId : res.reason?.contactId;
                 const workerId = res.status === 'fulfilled' ? res.value.workerId : res.reason?.workerId;
                 if (contactId) failedUpdates.push(contactId);
+                if (contactId) addLog(`FAILED: Contact ${contactId} processed by worker ${workerId || 'N/A'}.`);
                 if (contactId && workerId) workerAssignments[contactId] = workerId;
                 addLog(`Processing failed for a contact. Reason: ${res.status === 'rejected' ? res.reason.message : 'API returned failure'}`);
             }

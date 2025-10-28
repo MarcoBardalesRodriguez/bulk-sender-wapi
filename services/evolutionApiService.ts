@@ -38,55 +38,44 @@ export const validateContact = async (
 
 
 /**
- * Envía un mensaje de tipo "lista" a través de la API externa.
+ * Envía un payload genérico a un endpoint de mensaje de la API de Evolution.
  * @param worker El trabajador que envía el mensaje.
- * @param contactNumber El número de contacto al que se envía el mensaje.
- * @param customMessage (Opcional) Mensaje personalizado a enviar.
+ * @param endpoint El endpoint específico del mensaje (ej. 'sendList', 'sendText', 'sendButtons').
+ * @param payload El cuerpo (body) de la solicitud que se enviará a la API.
  * @returns Un objeto indicando si el envío fue exitoso.
  */
-export const sendMessage = async (
+export const sendPayload = async (
   worker: Worker,
-  contactNumber: string,
-  customMessage?: string
+  endpoint: 'sendList' | 'sendText' | 'sendButtons',
+  payload: Record<string, any>
 ): Promise<{ success: boolean }> => {
-  const url = `${worker.server}/message/sendList/${worker.instancia}`;
-
-  const listPayload = {
-    number: contactNumber,
-    title: 'Título de nuestra Lista',
-    description: 'Esta es una descripción detallada de las opciones disponibles.',
-    buttonText: 'Elige una opción',
-    footerText: 'Información adicional en el pie de página',
-    sections: [
-      {
-        title: 'Título de la Primera Sección',
-        rows: [
-          { title: 'Opción A', description: 'Descripción para la opción A', rowId: 'unique_id_A' },
-          { title: 'Opción B', description: 'Descripción para la opción B', rowId: 'unique_id_B' }
-        ]
-      }
-    ],
-    delay: 1200
-  };
+  // Asegurarse de que la URL sea absoluta
+  let serverUrl = worker.server;
+  if (!serverUrl.startsWith('http://') && !serverUrl.startsWith('https://')) {
+    serverUrl = `https://${serverUrl}`;
+  }
+  const url = `${serverUrl}/message/${endpoint}/${worker.instancia}`;
 
   const options = {
     method: 'POST',
     headers: { 'apikey': worker.key, 'Content-Type': 'application/json' },
-    body: JSON.stringify(listPayload)
+    body: JSON.stringify(payload)
   };
 
   try {
-    console.log(`Enviando mensaje de LISTA a: ${listPayload.number} usando Worker con id ${worker.id}`);
+    console.log(`[EvolutionAPI] Sending ${endpoint} to ${payload.number} via worker ${worker.id}`);
+    console.log(`[EvolutionAPI] Payload:`, JSON.stringify(payload).substring(0, 200) + '...');
+
     const response = await fetch(url, options);
     if (!response.ok) {
       const errorBody = await response.text();
       throw new Error(`Error en la solicitud HTTP: ${response.status} ${response.statusText} - Detalles: ${errorBody}`);
     }
     const data = await response.json();
-    console.log('Mensaje de LISTA enviado exitosamente:', data);
+    console.log(`[EvolutionAPI] Message sent successfully to ${payload.number}. Response:`, data);
     return { success: true };
   } catch (error) {
-    console.error('Error al intentar enviar el mensaje de lista:', error.message);
+    console.error(`[EvolutionAPI] Error sending message to ${payload.number}:`, (error as Error).message);
     return { success: false };
   }
 };

@@ -41,6 +41,10 @@ async function sendListMessage() {
 
   try {
     console.log(`Enviando mensaje de LISTA a: ${listPayload.number}`);
+    console.log('Url:', url);
+    console.log('Options:', options);
+
+    
     const response = await fetch(url, options);
     if (!response.ok) {
       const errorBody = await response.text();

@@ -55,6 +55,7 @@ export const updateContactsStatus = async (contactIds: string[], status: Contact
   const updatePromises = contactIds.map(id => {
     const dataToUpdate: Partial<Contact> & { updated: string } = {
       estado: status,
+      // worker_id: workerIds && workerIds[id] ? workerIds[id] : undefined, // Ensure it can be undefined
       updated: new Date().toISOString(),
     };
     if (workerIds && workerIds[id]) {
@@ -65,6 +66,7 @@ export const updateContactsStatus = async (contactIds: string[], status: Contact
 
   try {
     await Promise.all(updatePromises);
+    console.log(`[PocketBase] Successfully updated status to "${status}" for ${contactIds.length} contacts.`);
   } catch (error) {
     console.error(`Error updating contacts status to ${status}:`, error);
     throw error;
