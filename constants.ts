@@ -17,7 +17,7 @@ export const PAUSE_BETWEEN_MESSAGES_MS = 500; // 0.5 seconds
 
 // 24-hour format
 export const OPERATING_WINDOWS = [
-  { start: 8, end: 10 }, // Breakfast
+  { start: 8, end: 11 }, // Breakfast
   { start: 12, end: 14 }, // Lunch
   { start: 18, end: 21 }, // Post-work
 ];

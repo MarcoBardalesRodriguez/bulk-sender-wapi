@@ -32,12 +32,15 @@ export const getCampaign = async (campaignId: string): Promise<Campaign | null> 
 
 
 export const fetchContactsBatch = async (campaignId: string, mode: CampaignMode, batchSize: number): Promise<Contact[]> => {
-  const statusToFetch = mode === 'Validate' ? "pendiente" : "valido";
+  let filter;
+  if (mode === 'Validate') {
+    filter = `campaign_id = "${campaignId}" && estado = "pendiente"`;
+  } else { // 'Send' mode
+    filter = `campaign_id = "${campaignId}" && (estado = "pendiente" || estado = "valido")`;
+  }
 
   try {
-    const result = await pb.collection('contacts').getList<Contact>(1, batchSize, {
-      filter: `campaign_id = "${campaignId}" && estado = "${statusToFetch}"`,
-    });
+    const result = await pb.collection('contacts').getList<Contact>(1, batchSize, { filter });
     return result.items;
   } catch (error) {
     console.error('Error fetching contacts batch:', error);

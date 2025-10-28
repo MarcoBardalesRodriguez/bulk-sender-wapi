@@ -19,11 +19,8 @@ export const useCampaignOrchestrator = () => {
   const [status, setStatus] = useState<CampaignStatus>('Idle');
   const [logs, setLogs] = useState<string[]>([]);
   const [stats, setStats] = useState<CampaignStats>({ total: 0, processed: 0, success: 0, failed: 0 });
-  const [overallStats, setOverallStats] = useState<CampaignStats | null>(null);
-  const [workers, setWorkers] = useState<Worker[]>([]);
-
-  const stateRef = useRef({ status });
-  stateRef.current.status = status;
+  const [overallStats, setOverallStats] = useState<CampaignStats | null>(null); // Keep overallStats
+  const [workers, setWorkers] = useState<Worker[]>([]); // Keep workers
 
   const timeoutRef = useRef<number | null>(null);
 
@@ -39,8 +36,13 @@ export const useCampaignOrchestrator = () => {
   }, []);
 
   const checkOperatingHours = useCallback(() => {
+    // Usar la zona horaria de Perú (UTC-5) para consistencia
     const now = new Date();
-    const currentHour = now.getHours();
+    const peruTimeString = now.toLocaleString('en-US', { timeZone: 'America/Lima' });
+    const peruDate = new Date(peruTimeString);
+    const currentHour = peruDate.getHours();
+
+    addLog(`Checking operating hours. Current time in Peru (UTC-5): ${peruDate.toLocaleTimeString()}. Hour: ${currentHour}`);
     for (const window of OPERATING_WINDOWS) {
       if (currentHour >= window.start && currentHour < window.end) {
         return { inWindow: true, waitMs: 0 };
@@ -52,82 +54,99 @@ export const useCampaignOrchestrator = () => {
         nextWindowStart = OPERATING_WINDOWS[0].start;
     }
     
-    const nextWindowDate = new Date();
+    const nextWindowDate = new Date(peruDate.getTime()); // Start with current Peru time
     if (nextWindowStart <= currentHour) { // Tomorrow
         nextWindowDate.setDate(nextWindowDate.getDate() + 1);
     }
     nextWindowDate.setHours(nextWindowStart, 0, 0, 0);
 
-    const waitMs = nextWindowDate.getTime() - now.getTime();
+    const waitMs = nextWindowDate.getTime() - peruDate.getTime();
     return { inWindow: false, waitMs };
   }, []);
 
-  const processBatch = async () => {
+  const processBatch = useCallback(async () => {
     addLog('Starting new batch processing cycle.');
     
-    if (stateRef.current.status !== 'Running') {
-        addLog('Process halted externally.');
-        return;
-    }
-
     const { inWindow, waitMs } = checkOperatingHours();
     if (!inWindow) {
         const waitHours = (waitMs / (1000 * 60 * 60)).toFixed(2);
         addLog(`Outside operating hours. Sleeping for ${waitHours} hours.`);
         setStatus('Sleeping');
-        timeoutRef.current = window.setTimeout(processBatch, waitMs);
+        // Schedule a re-check after the sleep duration.
+        // The callback will set status to 'Running' which triggers the useEffect.
+        timeoutRef.current = window.setTimeout(() => {
+            if (status === 'Sleeping') { // Ensure we only resume if still sleeping
+                setStatus('Running'); // This will trigger the useEffect to call processBatch
+            }
+        }, waitMs);
         return;
     }
-    if (status === 'Sleeping') setStatus('Running');
+    // If we reach here, we are in operating hours.
+    // If status was 'Sleeping', it means the timeout just fired and set it to 'Running'.
+    // The useEffect will then call this processBatch.
+    // If status is not 'Running' here, it means it was paused/finished externally.
+    if (status !== 'Running') {
+        addLog(`Process halted externally (status: ${status}).`);
+        return;
+    }
 
     try {
         const batchSize = isWarmingUp ? WARMUP_BATCH_SIZE : DEFAULT_BATCH_SIZE;
         addLog(`Fetching batch of up to ${batchSize} contacts...`);
         const batch = await pocketbaseService.fetchContactsBatch(campaignId, mode, batchSize);
 
-        if (batch.length === 0) {
+        if (batch.length === 0 && status === 'Running') { // Only finish if still running
             addLog('No more contacts to process for this campaign. Finished!');
             setStatus('Finished');
             return;
         }
-
+        if (batch.length === 0) { // If no contacts but status is not Running, just return
+            addLog('No more contacts to process, but campaign is not running.');
+            return;
+        }
+        
         addLog(`Found ${batch.length} contacts. Locking them with 'Enviando' status.`);
         const contactIds = batch.map(c => c.id);
         await pocketbaseService.updateContactsStatus(contactIds, 'enviando');
 
-        const workers = await pocketbaseService.getActiveWorkers();
-        if (workers.length === 0) {
+        const activeWorkers = await pocketbaseService.getActiveWorkers();
+        if (activeWorkers.length === 0) {
             addLog('CRITICAL: No active workers found. Pausing campaign.');
             setStatus('Paused');
             await pocketbaseService.updateContactsStatus(contactIds, mode === 'Validate' ? "pendiente" : "valido"); // Revert status
             return;
         }
         
-        const campaign = await pocketbaseService.getCampaign(campaignId);
-        if (mode === 'Send' && !campaign?.mensaje) {
+        const campaign = await pocketbaseService.getCampaign(campaignId); // Fetch campaign details
+        if (mode === 'Send' && (!campaign || !campaign.mensaje)) {
             addLog('CRITICAL: Campaign message not found. Pausing campaign.');
             setStatus('Paused');
             return;
         }
 
-        addLog(`Processing ${batch.length} contacts with ${workers.length} workers.`);
+        addLog(`Processing ${batch.length} contacts with ${activeWorkers.length} workers.`);
         const promises = batch.map((contact, index) => {
-            const worker = workers[index % workers.length];
+            const worker = activeWorkers[index % activeWorkers.length];
             
             const process = async () => {
                 await new Promise(resolve => setTimeout(resolve, Math.random() * PAUSE_BETWEEN_MESSAGES_MS));
+                // Check if campaign was paused/stopped while waiting for message delay
+                if (status !== 'Running') { // Use current status from closure
+                    throw new Error('Campaign halted during message delay.');
+                }
                 if (mode === 'Validate') {
                     const result = await evolutionApiService.validateContact(worker, contact.numero);
                     return { contactId: contact.id, workerId: worker.id, success: result.exists };
                 } else {
-                    await evolutionApiService.sendMessage(worker, contact.numero, campaign!.mensaje);
-                    return { contactId: contact.id, workerId: worker.id, success: true };
+                    // Use sendTextMessage as per previous fix
+                    const result = await evolutionApiService.sendMessage(worker, contact.numero);
+                    return { contactId: contact.id, workerId: worker.id, success: result.success };
                 }
             };
             return process();
         });
 
-        const results = await Promise.allSettled(promises);
+        const results = await Promise.allSettled(promises); // Wait for all messages in batch
 
         const successfulUpdates: string[] = [];
         const failedUpdates: string[] = [];
@@ -138,17 +157,20 @@ export const useCampaignOrchestrator = () => {
                 successfulUpdates.push(res.value.contactId);
                 workerAssignments[res.value.contactId] = res.value.workerId;
             } else {
-                if(res.status === 'fulfilled') {
-                  failedUpdates.push(res.value.contactId);
-                  workerAssignments[res.value.contactId] = res.value.workerId;
-                } else if(res.reason?.contactId) {
-                  failedUpdates.push(res.reason.contactId);
-                  workerAssignments[res.reason.contactId] = res.reason.workerId;
-                }
+                const contactId = res.status === 'fulfilled' ? res.value.contactId : res.reason?.contactId;
+                const workerId = res.status === 'fulfilled' ? res.value.workerId : res.reason?.workerId;
+                if (contactId) failedUpdates.push(contactId);
+                if (contactId && workerId) workerAssignments[contactId] = workerId;
                 addLog(`Processing failed for a contact. Reason: ${res.status === 'rejected' ? res.reason.message : 'API returned failure'}`);
             }
         });
         
+        // Only update statuses if the campaign is still running
+        if (status !== 'Running') {
+            addLog('Campaign status changed during batch processing. Skipping database updates for this batch.');
+            return;
+        }
+
         addLog('Updating contact statuses in database...');
         const successStatus = mode === 'Validate' ? "valido" : "enviado";
         const failureStatus = mode === 'Validate' ? "invalido" : "fallo_envio";
@@ -158,13 +180,11 @@ export const useCampaignOrchestrator = () => {
             pocketbaseService.updateContactsStatus(failedUpdates, failureStatus, workerAssignments),
         ]);
         
-        // Lógica mejorada para actualizar estadísticas en tiempo real
         const batchSuccessCount = successfulUpdates.length;
         const batchFailedCount = failedUpdates.length;
 
         setStats(prev => ({
             ...prev,
-            // Aseguramos que 'processed' no exceda el total
             processed: Math.min(prev.processed + batch.length, prev.total),
             success: prev.success + batchSuccessCount,
             failed: prev.failed + batchFailedCount,
@@ -172,7 +192,7 @@ export const useCampaignOrchestrator = () => {
         
         addLog(`Batch finished. Success: ${batchSuccessCount}, Failed: ${batchFailedCount}.`);
 
-    } catch (error) {
+    } catch (error: any) {
         addLog(`An unexpected error occurred: ${(error as Error).message}. Pausing.`);
         setStatus('Paused');
         return;
@@ -180,8 +200,28 @@ export const useCampaignOrchestrator = () => {
 
     const pauseDuration = isWarmingUp ? WARMUP_PAUSE_BETWEEN_BATCHES_MS : DEFAULT_PAUSE_BETWEEN_BATCHES_MS;
     addLog(`Waiting for ${pauseDuration / 1000} seconds before next batch.`);
-    timeoutRef.current = window.setTimeout(processBatch, pauseDuration);
-  };
+    timeoutRef.current = window.setTimeout(() => {
+        if (status === 'Running') { // Only continue if still running
+            setStatus('Running'); // This will trigger the useEffect to call processBatch
+        }
+    }, pauseDuration);
+  }, [
+    addLog,
+    checkOperatingHours,
+    setStatus,
+    status, // Dependency for internal status checks and timeout callbacks
+    isWarmingUp,
+    campaignId,
+    mode,
+    setStats,
+    pocketbaseService,
+    evolutionApiService,
+    PAUSE_BETWEEN_MESSAGES_MS,
+    DEFAULT_BATCH_SIZE,
+    WARMUP_BATCH_SIZE,
+    DEFAULT_PAUSE_BETWEEN_BATCHES_MS,
+    WARMUP_PAUSE_BETWEEN_BATCHES_MS,
+  ]);
   
   const startCampaign = useCallback(async () => {
     if (!campaignId) {
@@ -194,7 +234,7 @@ export const useCampaignOrchestrator = () => {
     setStats({ total, processed: 0, success: 0, failed: 0 });
     addLog(`Found ${total} total contacts for this campaign.`);
     setStatus('Running');
-    processBatch();
+    // processBatch will be called by the useEffect below when status becomes 'Running'
   }, [campaignId, mode, addLog, isWarmingUp]);
 
   const pauseCampaign = useCallback(() => {
@@ -208,8 +248,7 @@ export const useCampaignOrchestrator = () => {
   
   const resumeCampaign = useCallback(() => {
     setStatus('Running');
-    addLog('Campaign resumed by user.');
-    processBatch();
+    addLog('Campaign resumed. Waiting for next batch cycle.');
   }, [addLog]);
 
   const stopCampaign = useCallback(() => {
@@ -245,12 +284,24 @@ export const useCampaignOrchestrator = () => {
 
 
   useEffect(() => {
-    return () => { // Cleanup on unmount
+    // Este efecto es el despachador central para processBatch
+    if (status === 'Running') {
+      // Limpia cualquier timeout existente para prevenir llamadas duplicadas
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+      processBatch();
+    }
+
+    // Función de limpieza para el timeout cuando el estado cambia o el componente se desmonta
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
       }
     };
-  }, []);
+  }, [status, processBatch]);
   
   // Efecto para cargar los workers activos al montar el componente
   useEffect(() => {
