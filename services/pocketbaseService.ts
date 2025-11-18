@@ -73,6 +73,16 @@ export const updateContactsStatus = async (contactIds: string[], status: Contact
   }
 };
 
+export const setWorkerInactive = async (workerId: string): Promise<void> => {
+  try {
+    await pb.collection('workers').update(workerId, { activo: false });
+    console.log(`[PocketBase] Worker ${workerId} set to inactive.`);
+  } catch (error) {
+    console.error(`Error setting worker ${workerId} to inactive:`, error);
+    throw error;
+  }
+};
+
 export const getTotalContactsForCampaign = async (campaignId: string): Promise<number> => {
   try {
     // Obtenemos una lista con 1 elemento solo para acceder al total de items.

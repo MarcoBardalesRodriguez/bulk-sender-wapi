@@ -21,6 +21,8 @@ export const useCampaignOrchestrator = () => {
   const [stats, setStats] = useState<CampaignStats>({ total: 0, processed: 0, success: 0, failed: 0 });
   const [overallStats, setOverallStats] = useState<CampaignStats | null>(null); // Keep overallStats
   const [workers, setWorkers] = useState<Worker[]>([]); // Keep workers
+  // Contador de fallos por worker
+  const workerFailures = useRef<Map<string, number>>(new Map());
 
   const timeoutRef = useRef<number | null>(null);
 
@@ -63,6 +65,30 @@ export const useCampaignOrchestrator = () => {
     const waitMs = nextWindowDate.getTime() - peruDate.getTime();
     return { inWindow: false, waitMs };
   }, []);
+
+  const refreshWorkers = useCallback(async () => {
+    addLog("Refrescando lista de workers activos...");
+    try {
+      const activeWorkers = await pocketbaseService.getActiveWorkers();
+      setWorkers(activeWorkers);
+      addLog(`Se encontraron ${activeWorkers.length} workers activos.`);
+    } catch (error) {
+      addLog(`Error al refrescar workers: ${(error as Error).message}`);
+    }
+  }, [addLog]);
+
+  const handleWorkerFailure = useCallback(async (workerId: string) => {
+    const currentFailures = workerFailures.current.get(workerId) || 0;
+    workerFailures.current.set(workerId, currentFailures + 1);
+
+    if (currentFailures + 1 >= 5) {
+      addLog(`Worker ${workerId} has failed too many times. Disabling it.`);
+      try {
+        await pocketbaseService.setWorkerInactive(workerId);
+        await refreshWorkers(); // Recargar la lista de workers activos
+      } catch (error) { addLog(`Error disabling worker ${workerId}: ${(error as Error).message}`); }
+    }
+  }, [addLog, refreshWorkers]);
 
   const processBatch = useCallback(async () => {
     addLog('Starting new batch processing cycle.');
@@ -152,6 +178,9 @@ export const useCampaignOrchestrator = () => {
                     }
                     // Construye el payload final para este contacto específico
                     const contactPayload = { ...messagePayload, number: contact.numero };
+
+                    addLog(`Enviando payload a evolutionApiService.sendPayload con worker ${worker.id} y contacto ${contact.numero}`);
+
                     const result = await evolutionApiService.sendPayload(worker, 'sendList', contactPayload);
                     return { contactId: contact.id, workerId: worker.id, success: result.success };
                 }
@@ -174,6 +203,9 @@ export const useCampaignOrchestrator = () => {
                 const contactId = res.status === 'fulfilled' ? res.value.contactId : res.reason?.contactId;
                 const workerId = res.status === 'fulfilled' ? res.value.workerId : res.reason?.workerId;
                 if (contactId) failedUpdates.push(contactId);
+
+                if (workerId) handleWorkerFailure(workerId)
+
                 if (contactId) addLog(`FAILED: Contact ${contactId} processed by worker ${workerId || 'N/A'}.`);
                 if (contactId && workerId) workerAssignments[contactId] = workerId;
                 addLog(`Processing failed for a contact. Reason: ${res.status === 'rejected' ? res.reason.message : 'API returned failure'}`);
@@ -236,6 +268,7 @@ export const useCampaignOrchestrator = () => {
     WARMUP_BATCH_SIZE,
     DEFAULT_PAUSE_BETWEEN_BATCHES_MS,
     WARMUP_PAUSE_BETWEEN_BATCHES_MS,
+    handleWorkerFailure,
   ]);
   
   const startCampaign = useCallback(async () => {
@@ -273,17 +306,6 @@ export const useCampaignOrchestrator = () => {
     }
     setStatus('Finished');
     addLog('Campaña finalizada forzosamente por el usuario.');
-  }, [addLog]);
-
-  const refreshWorkers = useCallback(async () => {
-    addLog("Refrescando lista de workers activos...");
-    try {
-      const activeWorkers = await pocketbaseService.getActiveWorkers();
-      setWorkers(activeWorkers);
-      addLog(`Se encontraron ${activeWorkers.length} workers activos.`);
-    } catch (error) {
-      addLog(`Error al refrescar workers: ${(error as Error).message}`);
-    }
   }, [addLog]);
 
   const refreshStats = useCallback(async () => {
