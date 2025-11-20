@@ -1,22 +1,81 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { Contact, ContactStatus, ProcessMode, ProcessStats, ProcessStatus, Worker, JSONProcessConfig } from '@/types';
+import { db } from '@/db';
 import * as evolutionApiService from '@/services/evolutionApiService';
 import { getConfigFromJSON } from '@/services/jsonReaderService';
 import { readCSV } from '@/utils/csvReader';
 import { getWorkersFromCSV } from '@/services/csvReaderService';
 
 export const useProcessOrchestrator = async (
-  getWorkersList: () => Promise<Worker[]>,
-  getContactsList: () => Promise<Contact[]>,
+  Workers: Worker[],
+  Contacts: Contact[],
   processConfig: JSONProcessConfig,
 ) => {
 
-  /*
-  * STATES AND REFS
-  */
-  const [workers, setWorkers] = useState<Worker[]>([]);
-  const [contacts, setContacts] = useState<Contact[]>([]);
+  // const [workers, setWorkers] = useState<Worker[]>(Workers);
+  // const [contacts, setContacts] = useState<Contact[]>(Contacts);
+
+  // Retirar workers inactivos y contactos ya procesados
+  const WorkersActive = Workers.filter(worker => worker.activo);
+  const ContactsPending = Contacts.filter(contact => contact.status === 'pendiente');
+
+
+  // Definir numero de workers y numero de contactos a procesar
+  const countWorkers = WorkersActive.length;
+  const countContacts = ContactsPending.length;
+
+  const countContactsPerWorker = Math.ceil(countContacts / countWorkers);
+
+  // Crear los arrays de asignacion
+  const processAssignments: Record<string, Contact[]> = {};
+
+  Workers.forEach((worker, index) => {
+    const start = index * countContactsPerWorker;
+    const end = start + countContactsPerWorker;
+    processAssignments[worker.instancia] = Contacts.slice(start, end);
+  });
+
+
+  if (processConfig.config.mode === 'Validación') {
+    console.log('Iniciando proceso de validación de contactos...');
+    // Lógica para validación de contactos
+    for (const worker of WorkersActive) {
+      const assignedContacts = processAssignments[worker.instancia] || [];
+      for (const contact of assignedContacts) {
+        try {
+          const result = await evolutionApiService.validateContact(worker, contact.numero);
+          console.log(`Contacto ${contact.numero} validado: ${result.exists}`);
+          // Actualizar estado del contacto según el resultado
+          contact.status = result.exists ? 'valido' : 'invalido';
+        } catch (error) {
+          console.error(`Error validando contacto ${contact.numero} con worker ${worker.instancia}:`, error);
+        }
+      }
+    }
+  } else if (processConfig.config.mode === 'Envío') {
+    console.log('Iniciando proceso de envío de mensajes...');
+    // Lógica para envío de mensajes
+    for (const worker of WorkersActive) {
+      const assignedContacts = processAssignments[worker.instancia] || [];
+      for (const contact of assignedContacts) {
+        try {
+          const payload = {
+            ...processConfig.config.payload,
+            number: contact.numero,
+          };
+          const result = await evolutionApiService.sendPayload(worker, 'sendList', payload);
+          console.log(`Mensaje enviado al contacto ${contact.numero}: ${result.success}`);
+          // Actualizar estado del contacto según el resultado
+          contact.status = result.success ? 'enviado' : 'fallo_envio';
+        } catch (error) {
+          console.error(`Error enviando mensaje al contacto ${contact.numero} con worker ${worker.instancia}:`, error);
+        }
+      }
+    }
+  } else {
+    console.error('Modo de proceso desconocido:', processConfig.config.mode);
+  }
 
 
 
