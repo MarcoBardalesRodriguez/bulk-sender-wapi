@@ -70,7 +70,10 @@
 // }
 
 // export default App;
-import { Campaign } from "./components/Campaign";
+
+
+
+
 import { LoaderContacts } from "./components/LoaderContacts";
 import { LoaderWorkers } from "./components/LoaderWorkers";
 import { LoaderConfigs } from "./components/LoaderConfigs";
@@ -80,6 +83,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
+import { LoaderLogs } from "./components/LoaderLogs";
 
 function App() {
   return (
@@ -89,7 +93,7 @@ function App() {
     >
 
       {/* ====COLUMNA==== */}
-      <ResizablePanel defaultSize={33}>
+      <ResizablePanel defaultSize={25}>
         <ResizablePanelGroup direction="vertical">
 
           {/* ====FILA==== */}
@@ -113,7 +117,7 @@ function App() {
       <ResizableHandle />
 
       {/* ====COLUMNA==== */}
-      <ResizablePanel defaultSize={33}>
+      <ResizablePanel defaultSize={50}>
         <div className="h-full p-4">
 
 
@@ -122,7 +126,7 @@ function App() {
       <ResizableHandle />
 
       {/* ====COLUMNA==== */}
-      <ResizablePanel defaultSize={33}>
+      <ResizablePanel defaultSize={25}>
         <ResizablePanelGroup direction="vertical">
 
           {/* ====FILA==== */}
@@ -137,6 +141,8 @@ function App() {
           {/* ====FILA==== */}
           <ResizablePanel defaultSize={50}>
             <div className="h-full p-4">
+              {/* Componente de carga de logs */}
+              <LoaderLogs />
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>
