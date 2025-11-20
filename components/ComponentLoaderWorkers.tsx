@@ -2,11 +2,21 @@
 
 import { useState } from "react";
 import { db, resetWorkersTable } from "@/db";
+import { useLiveQuery } from "dexie-react-hooks";
 import { Worker } from "@/types";
 import { getWorkersFromCSV } from "@/services/csvReaderService";
 import { LogViewerHandle } from "@/components/LogViewer";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 
 // Define specific color types for better type safety and clarity
 interface Logger {
@@ -19,7 +29,7 @@ interface LoaderWorkersProps {
 }
 
 export function LoaderWorkers({ logViewerRef }: LoaderWorkersProps) {
-  const [localLoger, setLocalLogger] = useState<Logger[]>([]);
+  const workers = useLiveQuery(() => db.workers.toArray()) || [];
 
   async function addWorker(worker: Worker) {
     const { instancia, key, server, entrenamiento, activo } = worker;
@@ -80,16 +90,30 @@ export function LoaderWorkers({ logViewerRef }: LoaderWorkersProps) {
       <Button onClick={resetWorkersTable}>
         Reset Workers
       </Button>
-      {/* Applied dark background and adjusted padding for better log readability */}
-      <ScrollArea className="h-full w-full rounded-md border bg-gray-100 p-4">
 
-        <br />
-        <br />
-        <br />
-        <br />
-        <br />
-        <br />
-      </ScrollArea>
+      <Table>
+        <TableCaption>Workers from DB</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Activo</TableHead>
+            <TableHead>Instancia</TableHead>
+            <TableHead>Key</TableHead>
+            <TableHead>Server</TableHead>
+            <TableHead>Entrenamiento</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {workers.map((worker) => (
+            <TableRow key={worker.instancia}>
+              <TableCell>{worker.activo ? "Sí" : "No"}</TableCell>
+              <TableCell className="font-medium">{worker.instancia}</TableCell>
+              <TableCell>{worker.key}</TableCell>
+              <TableCell>{worker.server}</TableCell>
+              <TableCell>{worker.entrenamiento ? "Sí" : "No"}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </div>
   );
 }
