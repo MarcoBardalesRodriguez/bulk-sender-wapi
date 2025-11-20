@@ -72,6 +72,9 @@
 // export default App;
 import { Campaign } from "./components/Campaign";
 import { LoaderContacts } from "./components/LoaderContacts";
+import { LoaderWorkers } from "./components/LoaderWorkers";
+import { LoaderConfigs } from "./components/LoaderConfigs";
+
 import {
   ResizableHandle,
   ResizablePanel,
@@ -84,43 +87,59 @@ function App() {
       direction="horizontal"
       className="w-full h-full border"
     >
-      {/* PRIMERA COLUMNA -  */}
-      <ResizablePanel defaultSize={33}>
-        <div className="h-full p-4">
-          
-          <LoaderContacts /> {/* Componente de carga de contactos */}
 
-        </div>
-      </ResizablePanel>
-      <ResizableHandle />
-
-      {/* SEGUNDA COLUMNA -  */}
+      {/* ====COLUMNA==== */}
       <ResizablePanel defaultSize={33}>
         <ResizablePanelGroup direction="vertical">
 
-          {/* FILA 1 - */}
-          <ResizablePanel defaultSize={25}>
+          {/* ====FILA==== */}
+          <ResizablePanel defaultSize={50}>
             <div className="h-full p-4">
-              <span className="font-semibold">Two</span>
+              {/* Componente de carga de trabajadores */}
+              <LoaderWorkers />
             </div>
           </ResizablePanel>
           <ResizableHandle />
 
-          {/* FILA 2 - */}
-          <ResizablePanel defaultSize={75}>
+          {/* ====FILA==== */}
+          <ResizablePanel defaultSize={50}>
             <div className="h-full p-4">
-              <span className="font-semibold">Three</span>
+              {/* Componente de carga de contactos */}
+              <LoaderContacts />
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>
       </ResizablePanel>
       <ResizableHandle />
-      
-      {/* TERCERA COLUMNA - */}
+
+      {/* ====COLUMNA==== */}
       <ResizablePanel defaultSize={33}>
         <div className="h-full p-4">
-          {/* Componente de ... */}
+
+
         </div>
+      </ResizablePanel>
+      <ResizableHandle />
+
+      {/* ====COLUMNA==== */}
+      <ResizablePanel defaultSize={33}>
+        <ResizablePanelGroup direction="vertical">
+
+          {/* ====FILA==== */}
+          <ResizablePanel defaultSize={50}>
+            <div className="h-full p-4">
+              {/* Componente de carga de configuraciones */}
+              <LoaderConfigs />
+            </div>
+          </ResizablePanel>
+          <ResizableHandle />
+
+          {/* ====FILA==== */}
+          <ResizablePanel defaultSize={50}>
+            <div className="h-full p-4">
+            </div>
+          </ResizablePanel>
+        </ResizablePanelGroup>
       </ResizablePanel>
     </ResizablePanelGroup>
   );

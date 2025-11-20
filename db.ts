@@ -29,4 +29,16 @@ function resetDatabase() {
   })
 }
 
-export { db, resetDatabase }
+function resetContactsTable() {
+  db.contacts.clear().then(() => {
+    console.log("Contacts table cleared")
+  })
+}
+
+function resetWorkersTable() {
+  db.workers.clear().then(() => {
+    console.log("Workers table cleared")
+  })
+}
+
+export { db, resetDatabase, resetContactsTable, resetWorkersTable }
