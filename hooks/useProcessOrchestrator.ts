@@ -1,23 +1,31 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Contact, ContactStatus, ProcessMode, ProcessStats, ProcessStatus, Worker } from '@/types';
+import { Contact, ContactStatus, ProcessMode, ProcessStats, ProcessStatus, Worker, JSONProcessConfig } from '@/types';
 import * as evolutionApiService from '@/services/evolutionApiService';
 import { getConfigFromJSON } from '@/services/jsonReaderService';
 import { readCSV } from '@/utils/csvReader';
 import { getWorkersFromCSV } from '@/services/csvReaderService';
 
-export const useProcessOrchestrator = async () => {
+export const useProcessOrchestrator = async (
+  getWorkersList: () => Promise<Worker[]>,
+  getContactsList: () => Promise<Contact[]>,
+  processConfig: JSONProcessConfig,
+) => {
 
   /*
   * STATES AND REFS
   */
+  const [workers, setWorkers] = useState<Worker[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+
+
+
   const [mode, setMode] = useState<ProcessMode>('Validación');
   const [isWarmingUp, setIsWarmingUp] = useState<boolean>(false);
   const [status, setStatus] = useState<ProcessStatus>('Inactivo');
   const [logs, setLogs] = useState<string[]>([]);
   const [stats, setStats] = useState<ProcessStats>({ total: 0, processed: 0, success: 0, failed: 0 });
   const [overallStats, setOverallStats] = useState<ProcessStats | null>(null); // Keep overallStats
-  const [workers, setWorkers] = useState<Worker[]>([]);
   const workerFailures = useRef<Map<string, number>>(new Map());
 
   const timeoutRef = useRef<number | null>(null);
