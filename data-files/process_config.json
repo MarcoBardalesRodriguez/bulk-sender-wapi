@@ -1,0 +1,40 @@
+{
+  "config": {
+    "mode": "Envío",
+    "endpoint": "sendList",
+    "validateBeforeSend": false,
+    "batchSize": 30,
+    "pauseBetweenBatchesMs": 12000,
+    "pauseBetweenMessagesMs": 500,
+    "operatingWindows": [
+      { "start": 6, "end": 8 },
+      { "start": 11, "end": 14 },
+      { "start": 18, "end": 21 }
+    ]
+  },
+  "payload": {
+    "number": null,
+    "title": "T\u00edtulo de nuestra Lista de Campa\u00f1a A",
+    "description": "Esta es una descripci\u00f3n detallada de las opciones disponibles.",
+    "buttonText": "Elige una opci\u00f3n",
+    "footerText": "Informaci\u00f3n adicional en el pie de p\u00e1gina",
+    "sections": [
+      {
+        "title": "T\u00edtulo de la Primera Secci\u00f3n",
+        "rows": [
+          {
+            "title": "Opci\u00f3n A",
+            "description": "Descripci\u00f3n para la opci\u00f3n A",
+            "rowId": "unique_id_A"
+          },
+          {
+            "title": "Opci\u00f3n B",
+            "description": "Descripci\u00f3n para la opci\u00f3n B",
+            "rowId": "unique_id_B"
+          }
+        ]
+      }
+    ],
+    "delay": 1200
+  }
+}

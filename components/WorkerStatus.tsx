@@ -21,12 +21,12 @@ export const WorkerStatus: React.FC<WorkerStatusProps> = ({ workers, onRefreshWo
       {workers.length > 0 ? (
         <ul className="space-y-3">
           {workers.map((worker) => (
-            <li key={worker.id} className="flex items-center justify-between p-3 bg-gray-700 rounded-md">
+            <li key={worker.instancia} className="flex items-center justify-between p-3 bg-gray-700 rounded-md">
               <div className="flex items-center">
                 <span className="w-3 h-3 bg-green-500 rounded-full mr-3"></span>
-                <span className="font-mono text-sm text-gray-300">{worker.id}</span>
+                <span className="font-mono text-sm text-gray-300">{worker.instancia}</span>
               </div>
-              <span className="text-xs text-gray-400">{worker.url_base}</span>
+              <span className="text-xs text-gray-400">{worker.server}</span>
             </li>
           ))}
         </ul>

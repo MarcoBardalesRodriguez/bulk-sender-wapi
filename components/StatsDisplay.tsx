@@ -1,9 +1,9 @@
 
 import React from 'react';
-import { CampaignStats } from '../types';
+import { ProcessStats } from '../types';
 
 interface StatsDisplayProps {
-  stats: CampaignStats;
+  stats: ProcessStats;
   status: string;
 }
 

@@ -1,27 +1,10 @@
-import { Worker } from '../types';
-import { BASE_URL, INSTANCE_NAME, API_KEY } from '../constants';
-
-const simulateApiCall = <T,>(data: T): Promise<T> => {
-  const delay = 500 + Math.random() * 1000;
-  const succeed = Math.random() > 0.1; // 90% success rate
-
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      if (succeed) {
-        resolve(data);
-      } else {
-        reject(new Error('Simulated API Error'));
-      }
-    }, delay);
-  });
-};
+import { Contact, Worker } from '../types';
 
 export const validateContact = async (
   worker: Worker,
   contactNumber: string
 ): Promise<{ exists: boolean }> => {
-  console.log(`Validating ${contactNumber} with worker ${worker.id} at ${worker.server}`);
-  // In a real implementation:
+  console.log(`Validating ${contactNumber} with worker ${worker.instancia} at ${worker.server}`);
   // const response = await fetch(`${worker.url_base}/contacts/check-number`, {
   //   method: 'POST',
   //   headers: { 'apikey': worker.api_key, 'Content-Type': 'application/json' },
@@ -31,9 +14,7 @@ export const validateContact = async (
   // const result = await response.json();
   // return { exists: result.exists };
 
-  // Mock implementation:
-  await simulateApiCall({});
-  return { exists: Math.random() > 0.15 }; // 85% of numbers are "valid"
+  return { exists: Math.random() > 0.15 };
 };
 
 
@@ -63,7 +44,7 @@ export const sendPayload = async (
   };
 
   try {
-    console.log(`[EvolutionAPI] Sending ${endpoint} to ${payload.number} via worker ${worker.id}`);
+    console.log(`[EvolutionAPI] Sending ${endpoint} to ${payload.number} via worker ${worker.instancia}`);
     console.log(`[EvolutionAPI] Payload:`, JSON.stringify(payload).substring(0, 200) + '...');
 
     const response = await fetch(url, options);

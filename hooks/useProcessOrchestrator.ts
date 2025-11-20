@@ -1,40 +1,36 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { CampaignStatus, Worker, CampaignMode, CampaignStats } from '../types';
-import * as pocketbaseService from '../services/pocketbaseService';
-import * as evolutionApiService from '../services/evolutionApiService';
-import {
-  DEFAULT_BATCH_SIZE,
-  WARMUP_BATCH_SIZE,
-  DEFAULT_PAUSE_BETWEEN_BATCHES_MS,
-  WARMUP_PAUSE_BETWEEN_BATCHES_MS,
-  PAUSE_BETWEEN_MESSAGES_MS,
-  OPERATING_WINDOWS,
-} from '../constants';
+import { Contact, ContactStatus, ProcessMode, ProcessStats, ProcessStatus, Worker } from '@/types';
+import * as evolutionApiService from '@/services/evolutionApiService';
+import { getConfigFromJSON } from '@/services/jsonReaderService';
+import { readCSV } from '@/utils/csvReader';
+import { getWorkersFromCSV } from '@/services/csvReaderService';
 
-export const useCampaignOrchestrator = () => {
-  const [campaignId, setCampaignId] = useState<string>('');
-  const [mode, setMode] = useState<CampaignMode>('Validate');
+export const useProcessOrchestrator = async () => {
+
+  /*
+  * STATES AND REFS
+  */
+  const [mode, setMode] = useState<ProcessMode>('Validación');
   const [isWarmingUp, setIsWarmingUp] = useState<boolean>(false);
-  const [status, setStatus] = useState<CampaignStatus>('Idle');
+  const [status, setStatus] = useState<ProcessStatus>('Inactivo');
   const [logs, setLogs] = useState<string[]>([]);
-  const [stats, setStats] = useState<CampaignStats>({ total: 0, processed: 0, success: 0, failed: 0 });
-  const [overallStats, setOverallStats] = useState<CampaignStats | null>(null); // Keep overallStats
-  const [workers, setWorkers] = useState<Worker[]>([]); // Keep workers
-  // Contador de fallos por worker
+  const [stats, setStats] = useState<ProcessStats>({ total: 0, processed: 0, success: 0, failed: 0 });
+  const [overallStats, setOverallStats] = useState<ProcessStats | null>(null); // Keep overallStats
+  const [workers, setWorkers] = useState<Worker[]>([]);
   const workerFailures = useRef<Map<string, number>>(new Map());
 
   const timeoutRef = useRef<number | null>(null);
 
+  /*
+  * ----------------------------------------------
+  */
+
+  const config = await getConfigFromJSON('/data-files/process_config.json');
+
   const addLog = useCallback((message: string) => {
     const timestamp = new Date().toLocaleTimeString();
     setLogs(prev => [`[${timestamp}] ${message}`, ...prev.slice(0, 99)]);
-  }, []);
-
-  // Wrapper para limpiar las stats generales cuando cambia el ID de campaña
-  const handleSetCampaignId = useCallback((id: string) => {
-    setCampaignId(id);
-    setOverallStats(null);
   }, []);
 
   const checkOperatingHours = useCallback(() => {
@@ -45,15 +41,16 @@ export const useCampaignOrchestrator = () => {
     const currentHour = peruDate.getHours();
 
     addLog(`Checking operating hours. Current time in Peru (UTC-5): ${peruDate.toLocaleTimeString()}. Hour: ${currentHour}`);
-    for (const window of OPERATING_WINDOWS) {
+    
+    for (const window of config.config.operatingWindows) {
       if (currentHour >= window.start && currentHour < window.end) {
         return { inWindow: true, waitMs: 0 };
       }
     }
-    
-    let nextWindowStart = OPERATING_WINDOWS.find(w => w.start > currentHour)?.start;
+
+    let nextWindowStart = config.config.operatingWindows.find(w => w.start > currentHour)?.start;
     if (!nextWindowStart) { // Past last window, wait for tomorrow's first window
-        nextWindowStart = OPERATING_WINDOWS[0].start;
+        nextWindowStart = config.config.operatingWindows[0].start;
     }
     
     const nextWindowDate = new Date(peruDate.getTime()); // Start with current Peru time
@@ -69,7 +66,7 @@ export const useCampaignOrchestrator = () => {
   const refreshWorkers = useCallback(async () => {
     addLog("Refrescando lista de workers activos...");
     try {
-      const activeWorkers = await pocketbaseService.getActiveWorkers();
+      const activeWorkers: Worker[] = await getWorkersFromCSV('/data-files/workers.csv');
       setWorkers(activeWorkers);
       addLog(`Se encontraron ${activeWorkers.length} workers activos.`);
     } catch (error) {
@@ -84,7 +81,7 @@ export const useCampaignOrchestrator = () => {
     if (currentFailures + 1 >= 5) {
       addLog(`Worker ${workerId} has failed too many times. Disabling it.`);
       try {
-        await pocketbaseService.setWorkerInactive(workerId);
+        // TODO: La persistencia para desactivar un worker requiere un backend o la descarga manual del archivo actualizado.
         await refreshWorkers(); // Recargar la lista de workers activos
       } catch (error) { addLog(`Error disabling worker ${workerId}: ${(error as Error).message}`); }
     }
@@ -97,12 +94,12 @@ export const useCampaignOrchestrator = () => {
     if (!inWindow) {
         const waitHours = (waitMs / (1000 * 60 * 60)).toFixed(2);
         addLog(`Outside operating hours. Sleeping for ${waitHours} hours.`);
-        setStatus('Sleeping');
+        setStatus('Detenido');
         // Schedule a re-check after the sleep duration.
         // The callback will set status to 'Running' which triggers the useEffect.
         timeoutRef.current = window.setTimeout(() => {
-            if (status === 'Sleeping') { // Ensure we only resume if still sleeping
-                setStatus('Running'); // This will trigger the useEffect to call processBatch
+            if (status === 'Detenido') { // Ensure we only resume if still sleeping
+                setStatus('Procesando'); // This will trigger the useEffect to call processBatch
             }
         }, waitMs);
         return;
@@ -111,19 +108,19 @@ export const useCampaignOrchestrator = () => {
     // If status was 'Sleeping', it means the timeout just fired and set it to 'Running'.
     // The useEffect will then call this processBatch.
     // If status is not 'Running' here, it means it was paused/finished externally.
-    if (status !== 'Running') {
+    if (status !== 'Procesando') {
         addLog(`Process halted externally (status: ${status}).`);
         return;
     }
 
     try {
-        const batchSize = isWarmingUp ? WARMUP_BATCH_SIZE : DEFAULT_BATCH_SIZE;
+        const batchSize =  config.config.batchSize;
         addLog(`Fetching batch of up to ${batchSize} contacts...`);
-        const batch = await pocketbaseService.fetchContactsBatch(campaignId, mode, batchSize);
+        const batch = await fetchContactsBatch(mode, batchSize);
 
-        if (batch.length === 0 && status === 'Running') { // Only finish if still running
+        if (batch.length === 0 && status === 'Procesando') { // Only finish if still running
             addLog('No more contacts to process for this campaign. Finished!');
-            setStatus('Finished');
+            setStatus('Completado');
             return;
         }
         if (batch.length === 0) { // If no contacts but status is not Running, just return
@@ -133,29 +130,26 @@ export const useCampaignOrchestrator = () => {
         
         addLog(`Found ${batch.length} contacts. Locking them with 'Enviando' status.`);
         const contactIds = batch.map(c => c.id);
-        await pocketbaseService.updateContactsStatus(contactIds, 'enviando');
+        // La operación de "bloqueo" (cambiar estado a 'enviando') implica escribir en el CSV,
+        // lo cual no es posible directamente desde el navegador sin un backend.
 
-        const activeWorkers = await pocketbaseService.getActiveWorkers();
+        const activeWorkers: Worker[] = await readCSV<Worker>('/data-files/workers.csv');
         if (activeWorkers.length === 0) {
             addLog('CRITICAL: No active workers found. Pausing campaign.');
-            setStatus('Paused');
-            addLog(`Reverting status for ${contactIds.length} contacts.`);
-            await pocketbaseService.updateContactsStatus(contactIds, mode === 'Validate' ? "pendiente" : "valido"); // Revert status
+            setStatus('Pausado');
+            // No se puede revertir el estado de los contactos sin un backend.
             return;
         }
         
-        const campaign = await pocketbaseService.getCampaign(campaignId); // Fetch campaign details
-        if (mode === 'Send' && (!campaign || !campaign.configuracion)) {
+        const campaign = await getCampaignPayload(); // Fetch campaign details
+        if (mode === 'Envío' && !campaign) {
             addLog('CRITICAL: Campaign configuration (payload) not found. Pausing campaign.');
-            setStatus('Paused');
-            addLog(`Reverting status for ${contactIds.length} contacts due to missing configuration.`);
-            await pocketbaseService.updateContactsStatus(contactIds, 'valido');
+            setStatus('Pausado');
             return;
         }
 
-        // El SDK de PocketBase ya parsea el campo JSON, por lo que `campaign.configuracion` es un objeto.
-        const messagePayload = mode === 'Send' ? campaign!.configuracion : null;
-        if (mode === 'Send' && messagePayload) {
+        const messagePayload = mode === 'Envío' ? campaign : null;
+        if (mode === 'Envío' && messagePayload) {
             addLog('Successfully loaded campaign message configuration.');
         }
 
@@ -164,14 +158,14 @@ export const useCampaignOrchestrator = () => {
             const worker = activeWorkers[index % activeWorkers.length];
             
             const process = async () => {
-                await new Promise(resolve => setTimeout(resolve, Math.random() * PAUSE_BETWEEN_MESSAGES_MS));
+                await new Promise(resolve => setTimeout(resolve, Math.random() * config.config.pauseBetweenMessagesMs));
                 // Check if campaign was paused/stopped while waiting for message delay
-                if (status !== 'Running') { // Use current status from closure
+                if (status !== 'Procesando') { // Use current status from closure
                     throw new Error('Campaign halted during message delay.');
                 }
-                if (mode === 'Validate') {
+                if (mode === 'Validación') {
                     const result = await evolutionApiService.validateContact(worker, contact.numero);
-                    return { contactId: contact.id, workerId: worker.id, success: result.exists };
+                    return { contactId: contact.id, workerId: worker.instancia, success: result.exists };
                 } else {
                     if (!messagePayload) {
                         throw new Error('Message payload is not available for sending.');
@@ -179,10 +173,10 @@ export const useCampaignOrchestrator = () => {
                     // Construye el payload final para este contacto específico
                     const contactPayload = { ...messagePayload, number: contact.numero };
 
-                    addLog(`Enviando payload a evolutionApiService.sendPayload con worker ${worker.id} y contacto ${contact.numero}`);
+                    addLog(`Enviando payload a evolutionApiService.sendPayload con worker ${worker.instancia} y contacto ${contact.numero}`);
 
                     const result = await evolutionApiService.sendPayload(worker, 'sendList', contactPayload);
-                    return { contactId: contact.id, workerId: worker.id, success: result.success };
+                    return { contactId: contact.id, workerId: worker.instancia, success: result.success };
                 }
             };
             return process();
@@ -213,19 +207,17 @@ export const useCampaignOrchestrator = () => {
         });
         
         // Only update statuses if the campaign is still running
-        if (status !== 'Running') {
+        if (status !== 'Procesando') {
             addLog('Campaign status changed during batch processing. Skipping database updates for this batch.');
             return;
         }
 
         addLog('Updating contact statuses in database...');
-        const successStatus = mode === 'Validate' ? "valido" : "enviado";
-        const failureStatus = mode === 'Validate' ? "invalido" : "fallo_envio";
+        const successStatus = mode === 'Validación' ? "valido" : "enviado";
+        const failureStatus = mode === 'Validación' ? "invalido" : "fallo_envio";
 
-        await Promise.all([
-            pocketbaseService.updateContactsStatus(successfulUpdates, successStatus, workerAssignments),
-            pocketbaseService.updateContactsStatus(failedUpdates, failureStatus, workerAssignments),
-        ]);
+        // Las actualizaciones de estado implican escribir en el CSV, lo cual no es posible
+        // directamente desde el navegador. Se requerirá un backend o descarga manual.
         
         const batchSuccessCount = successfulUpdates.length;
         const batchFailedCount = failedUpdates.length;
@@ -241,15 +233,15 @@ export const useCampaignOrchestrator = () => {
 
     } catch (error: any) {
         addLog(`An unexpected error occurred: ${(error as Error).message}. Pausing.`);
-        setStatus('Paused');
+        setStatus('Pausado');
         return;
     }
 
-    const pauseDuration = isWarmingUp ? WARMUP_PAUSE_BETWEEN_BATCHES_MS : DEFAULT_PAUSE_BETWEEN_BATCHES_MS;
+    const pauseDuration = config.config.pauseBetweenBatchesMs;
     addLog(`Waiting for ${pauseDuration / 1000} seconds before next batch.`);
     timeoutRef.current = window.setTimeout(() => {
-        if (status === 'Running') { // Only continue if still running
-            setStatus('Running'); // This will trigger the useEffect to call processBatch
+        if (status === 'Procesando') { // Only continue if still running
+            setStatus('Procesando'); // This will trigger the useEffect to call processBatch
         }
     }, pauseDuration);
   }, [
@@ -258,44 +250,30 @@ export const useCampaignOrchestrator = () => {
     setStatus,
     status, // Dependency for internal status checks and timeout callbacks
     isWarmingUp,
-    campaignId,
     mode,
     setStats,
-    pocketbaseService,
     evolutionApiService,
-    PAUSE_BETWEEN_MESSAGES_MS,
-    DEFAULT_BATCH_SIZE,
-    WARMUP_BATCH_SIZE,
-    DEFAULT_PAUSE_BETWEEN_BATCHES_MS,
-    WARMUP_PAUSE_BETWEEN_BATCHES_MS,
     handleWorkerFailure,
   ]);
   
   const startCampaign = useCallback(async () => {
-    if (!campaignId) {
-        addLog('Error: Campaign ID is required.');
-        return;
-    }
     setLogs([]);
-    addLog(`Starting campaign ${campaignId} in '${mode}' mode.`);
-    const total = await pocketbaseService.getTotalContactsForCampaign(campaignId);
-    setStats({ total, processed: 0, success: 0, failed: 0 });
-    addLog(`Found ${total} total contacts for this campaign.`);
-    setStatus('Running');
+    setStats({ total: 0, processed: 0, success: 0, failed: 0 });
+    setStatus('Procesando');
     // processBatch will be called by the useEffect below when status becomes 'Running'
-  }, [campaignId, mode, addLog, isWarmingUp]);
+  }, [mode, addLog]);
 
   const pauseCampaign = useCallback(() => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
-    setStatus('Paused');
+    setStatus('Pausado');
     addLog('Campaign paused by user.');
   }, [addLog]);
   
   const resumeCampaign = useCallback(() => {
-    setStatus('Running');
+    setStatus('Procesando');
     addLog('Campaign resumed. Waiting for next batch cycle.');
   }, [addLog]);
 
@@ -304,25 +282,21 @@ export const useCampaignOrchestrator = () => {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
-    setStatus('Finished');
+    setStatus('Completado');
     addLog('Campaña finalizada forzosamente por el usuario.');
   }, [addLog]);
 
   const refreshStats = useCallback(async () => {
-    if (!campaignId) {
-      addLog("Por favor, introduce un ID de campaña para obtener estadísticas.");
-      return;
-    }
-    addLog(`Obteniendo estadísticas para la campaña ${campaignId}...`);
-    const newStats = await pocketbaseService.getCampaignStats(campaignId);
+    addLog(`Obteniendo estadísticas de los archivos...`);
+    const newStats = await getCampaignStats();
     setOverallStats(newStats);
     addLog("Estadísticas actualizadas.");
-  }, [campaignId, addLog]);
+  }, [addLog]);
 
 
   useEffect(() => {
     // Este efecto es el despachador central para processBatch
-    if (status === 'Running') {
+    if (status === 'Procesando') {
       // Limpia cualquier timeout existente para prevenir llamadas duplicadas
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
@@ -349,19 +323,114 @@ export const useCampaignOrchestrator = () => {
   }, [refreshWorkers]);
 
   return {
-    campaignId, setCampaignId: handleSetCampaignId,
-    mode, setMode,
-    isWarmingUp, setIsWarmingUp,
+    mode, 
+    setMode,
+    isWarmingUp, 
+    setIsWarmingUp,
     status,
     logs,
     stats,
-    overallStats,
     workers,
     startCampaign,
     pauseCampaign,
     resumeCampaign,
     stopCampaign,
-    refreshWorkers, // Exponemos la función refreshWorkers
+    refreshWorkers,
     refreshStats,
   };
 };
+
+
+
+
+
+const fetchContactsBatch = async (mode: ProcessMode, batchSize: number): Promise<any[]> => {
+    try {
+        const contacts: any[] = await readCSV<any>('/data-files/contacts.csv');
+        
+        let filter;
+        if (mode === 'Validación') {
+          filter = (contact: any) => contact.estado === "pendiente";
+        } else { // 'Send' mode
+          filter = (contact: any) => contact.estado === "pendiente" || contact.estado === "valido";
+        }
+    
+        // Aplicar el filtro y limitar el tamaño del lote
+        const batch = contacts.filter(filter).slice(0, batchSize);
+        return batch;
+      } catch (error) {
+        console.error('Error fetching contacts batch from CSV:', error);
+        return [];
+      }
+  };
+
+  const updateContactsStatus = async (contactIds: string[], status: ContactStatus, workerIds?: Record<string, string>): Promise<void> => {
+    try {
+      const contacts: any[] = await readCSV<any>('/data-files/contacts.csv');
+      
+      // Actualizar el estado de los contactos en memoria
+      contacts.forEach(contact => {
+        if (contactIds.includes(contact.id)) {
+          contact.estado = status;
+          contact.updated = new Date().toISOString(); // Marcar la fecha de actualización
+          if (workerIds && workerIds[contact.id]) {
+            contact.worker_id = workerIds[contact.id]; // Asignar el worker si existe
+          }
+        }
+      });
+  
+      // TODO: Escribir de vuelta al CSV - esto requiere un backend o una funcionalidad de descarga manual.
+    } catch (error) {
+      console.error('Error updating contacts status in CSV:', error);
+    }
+  };
+
+  const getTotalContactsForCampaign = async (): Promise<number> => {
+    try {
+      const contacts: any[] = await readCSV<any>('/data-files/contacts.csv');
+      return contacts.length;
+    } catch (error) {
+      console.error('Error getting total contacts count from CSV:', error);
+      return 0;
+    }
+  };
+
+  const getCampaignStats = async (): Promise<ProcessStats> => {
+    try {
+      const campaignContacts: any[] = await readCSV<any>('/data-files/contacts.csv');
+  
+      // Contar contactos por estado
+      const pending = campaignContacts.filter(contact => contact.estado === 'pendiente').length;
+      const valido = campaignContacts.filter(contact => contact.estado === 'valido').length;
+      const enviado = campaignContacts.filter(contact => contact.estado === 'enviado').length;
+      const invalido = campaignContacts.filter(contact => contact.estado === 'invalido').length;
+      const fallo_envio = campaignContacts.filter(contact => contact.estado === 'fallo_envio').length;
+  
+      const total = campaignContacts.length;
+      const processed = total - pending;
+      const success = valido + enviado;
+      const failed = invalido + fallo_envio;
+  
+      return {
+        total,
+        processed,
+        success,
+        failed,
+        pending,
+      };
+    } catch (error) {
+      console.error('Error getting campaign stats from CSV:', error);
+      return { total: 0, processed: 0, success: 0, failed: 0 };
+    }
+  };
+
+  const getCampaignPayload = async () => {
+    try {
+        const response = await fetch('/data-files/campaign_payload_config.json');
+        const campaignPayload = await response.json();
+        return campaignPayload;
+      } catch (error) {
+        console.error('Error getting campaign message configuration from CSV:', error);
+        return null;
+      }
+  };

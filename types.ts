@@ -1,26 +1,17 @@
-
 /**
- * Representa el estado de un contacto individual en la base de datos.
+ * ====================================================================
+ * TYPES FOR CSV FILES
+ * ====================================================================
  */
+
 export type ContactStatus = 'pendiente' | 'enviando' | 'enviado' | 'valido' | 'invalido' | 'fallo_envio';
 
-/**
- * Representa el estado general del orquestador de la campaña.
- */
-export type CampaignStatus = 'Idle' | 'Running' | 'Paused' | 'Sleeping' | 'Finished';
-
-
 export interface Contact {
-  id: string;
-  campaign_id: string | null;
-  worker_id: string | null;
-  numero: string;
-  estado: ContactStatus;
-  updated: string;
+  number: string;
+  status: ContactStatus;
 }
 
 export interface Worker {
-  id: string;
   instancia: string;
   key: string;
   server: string;
@@ -28,17 +19,64 @@ export interface Worker {
   activo: boolean;
 }
 
-export interface Campaign {
+
+/**
+ * ====================================================================
+ * TYPES FOR JSON FILES
+ * ====================================================================
+ */
+
+export type ProcessMode = 'Validación' | 'Envío';
+export type ProcessEndpoint = 'sendList' | 'sendText' | 'sendButtons';
+
+export interface JSONProcessConfig {
+  config: {
+    mode: ProcessMode;
+    endpoint: ProcessEndpoint;
+    validateBeforeSend: boolean;
+    batchSize: number;
+    pauseBetweenBatchesMs: number;
+    pauseBetweenMessagesMs: number;
+    operatingWindows: Array<{
+      start: number;
+      end: number;
+    }>;
+  };
+  payload: {
+    number: string | null;
+    title: string;
+    description: string;
+    buttonText: string;
+    footerText: string;
+    sections: Array<{
+      title: string;
+      rows: Array<{
+        title: string;
+        description: string;
+        rowId: string;
+      }>;
+    }>;
+    delay: number;
+  };
+}
+
+/**
+ * ====================================================================
+ * TYPES FOR PROCESS MANAGEMENT
+ * ====================================================================
+ */
+
+export type ProcessStatus = 'Inactivo' | 'Procesando' | 'Pausado' | 'Detenido' | 'Suspendido' | 'Completado';
+
+export interface Process {
   id: string;
-  nombre: string;
-  mensaje: string;
-  activo: boolean;
+  endpoint: ProcessEndpoint;
+  mode: ProcessMode;
+  status: ProcessStatus;
   configuracion: Record<string, any>;
 }
 
-export type CampaignMode = 'Validate' | 'Send';
-
-export interface CampaignStats {
+export interface ProcessStats {
   total: number;
   processed: number;
   success: number; // Para estadísticas en tiempo real

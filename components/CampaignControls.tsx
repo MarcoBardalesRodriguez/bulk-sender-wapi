@@ -1,12 +1,12 @@
 
 import React from 'react';
-import { CampaignMode, ContactStatus } from '../types';
+import { ProcessMode, ContactStatus } from '../types';
 
 interface CampaignControlsProps {
   campaignId: string;
   setCampaignId: (id: string) => void;
-  mode: CampaignMode;
-  setMode: (mode: CampaignMode) => void;
+  mode: ProcessMode;
+  setMode: (mode: ProcessMode) => void;
   isWarmingUp: boolean; 
   setIsWarmingUp: (isWarmingUp: boolean) => void;
   status: ContactStatus;
@@ -50,9 +50,9 @@ export const CampaignControls: React.FC<CampaignControlsProps> = ({
   campaignId, setCampaignId, mode, setMode, isWarmingUp, setIsWarmingUp,
   status, onStart, onPause, onResume, onStop, onRefreshStats
 }) => {
-  const isIdle = status === 'Idle' || status === 'Finished';
-  const isRunning = status === 'Running' || status === 'Sleeping';
-  const isPaused = status === 'Paused';
+  const isIdle = status === 'pendiente' || status === 'enviado';
+  const isRunning = status === 'enviando' || status === 'enviado';
+  const isPaused = status === 'invalido';
 
   return (
     <div className="p-6 bg-gray-800 rounded-lg shadow-lg space-y-6">
@@ -70,7 +70,7 @@ export const CampaignControls: React.FC<CampaignControlsProps> = ({
           <SelectField 
             label="Operation Mode" 
             value={mode} 
-            onChange={e => setMode(e.target.value as CampaignMode)} 
+            onChange={e => setMode(e.target.value as ProcessMode)} 
             disabled={!isIdle}
             options={[
                 { value: 'Validate', label: 'Validar Contactos' },

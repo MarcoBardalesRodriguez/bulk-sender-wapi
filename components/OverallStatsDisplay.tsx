@@ -1,8 +1,8 @@
 import React from 'react';
-import { CampaignStats } from '../types';
+import { ProcessStats } from '../types';
 
 interface OverallStatsDisplayProps {
-  stats: CampaignStats;
+  stats: ProcessStats;
 }
 
 const StatCard: React.FC<{ title: string; value: number | string; colorClass?: string }> = ({ title, value, colorClass = 'text-white' }) => (
