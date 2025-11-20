@@ -126,16 +126,24 @@ export function LoaderConfigs() {
                         label="Título de la Sección"
                         value={section.title}
                       />
-                      <ReadOnlyField
-                        label="Cantidad de Filas"
-                        value={section.rows.length}
-                      />
+                      {section.rows &&
+                        section.rows.map((row, rowIndex) => (
+                          <div key={rowIndex} className="space-y-2">
+                            <h5 className="font-medium">
+                              Fila {rowIndex + 1}
+                            </h5>
+                            <ReadOnlyField
+                              label="Título de la Fila"
+                              value={row.title}
+                            />
+                            <ReadOnlyField
+                                label="Descripción de la Fila"
+                                value={row.description}
+                            />
+                            </div>
+                        ))}
                     </div>
                   ))}
-                <ReadOnlyField
-                    label="Secciones" 
-                    value={config.payload.sections ? config.payload.sections.length : 0} 
-                />
               </CardContent>
             </Card>
           </div>
