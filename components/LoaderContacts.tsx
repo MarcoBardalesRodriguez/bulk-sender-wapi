@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { db, clearDatabase } from "@/db";
+import { db, resetDatabase } from "@/db";
 import { Contact } from "@/types";
 import { getContactsFromCSV } from "@/services/csvReaderService";
 import { Button } from "@/components/ui/button";
@@ -93,8 +93,8 @@ export function LoaderContacts() {
       <Button variant="outline" onClick={getContacts}>
         Load Contacts
       </Button>
-      <Button onClick={clearDatabase}>
-        Clear Database
+      <Button onClick={resetDatabase}>
+        Reset Database
       </Button>
       {/* Applied dark background and adjusted padding for better log readability */}
       <ScrollArea className="h-full w-full rounded-md border bg-gray-100 p-4">
