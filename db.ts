@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie"
-import { Contact } from "@/types"
+import { Contact, Worker } from "@/types"
 
 
 const db = new Dexie("Database") as Dexie & {
@@ -7,18 +7,26 @@ const db = new Dexie("Database") as Dexie & {
     Contact,
     "number" // primary key "number" (for the typings only)
   >
+  workers: EntityTable<
+    Worker,
+    "instancia" // primary key "instancia" (for the typings only)
+  >
 }
 
 // Schema declaration:
 db.version(1).stores({
   contacts: "number, status", // primary key "number" (for the runtime!)
+  workers: "instancia, key, server, entrenamiento, activo"
 })
 
 // clean db for testing purposes
-function clearDatabase() {
+function resetDatabase() {
   db.contacts.clear().then(() => {
-    console.log("Database cleared")
+    console.log("Contacts table cleared")
+  })
+  db.workers.clear().then(() => {
+    console.log("Workers table cleared")
   })
 }
 
-export { db, clearDatabase }
+export { db, resetDatabase }
