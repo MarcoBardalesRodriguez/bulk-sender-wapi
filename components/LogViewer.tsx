@@ -80,7 +80,7 @@ export const LogViewer = forwardRef<LogViewerHandle, LogViewerProps>(
 
     return (
       <ScrollArea
-        className="h-full w-full flex-grow bg-black rounded-md p-4 font-mono text-xs"
+        className="h-full w-full flex-grow bg-black p-4 font-mono text-xs"
         ref={scrollAreaRef}
       >
         {localLogs.length === 0 ? (

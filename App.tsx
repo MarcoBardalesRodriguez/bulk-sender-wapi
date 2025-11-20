@@ -74,11 +74,12 @@
 
 
 
+import React, { useRef } from 'react';
 import { LoaderContacts } from "./components/ComponentLoaderContacts";
 import { LoaderWorkers } from "./components/ComponentLoaderWorkers";
 import { LoaderConfigs } from "./components/ComponentLoaderConfigs";
 import { LoaderLogs } from "./components/ComponentLoaderLogs";
-
+import { LogViewerHandle } from './components/LogViewer';
 import {
   ResizableHandle,
   ResizablePanel,
@@ -86,6 +87,8 @@ import {
 } from "@/components/ui/resizable";
 
 function App() {
+  const logViewerRef = useRef<LogViewerHandle>(null);
+
   return (
     <ResizablePanelGroup
       direction="horizontal"
@@ -100,7 +103,7 @@ function App() {
           <ResizablePanel defaultSize={50}>
             <div className="h-full p-4">
               {/* Componente de carga de trabajadores */}
-              <LoaderWorkers />
+              <LoaderWorkers logViewerRef={logViewerRef} />
             </div>
           </ResizablePanel>
           <ResizableHandle />
@@ -109,7 +112,7 @@ function App() {
           <ResizablePanel defaultSize={50}>
             <div className="h-full p-4">
               {/* Componente de carga de contactos */}
-              <LoaderContacts />
+              <LoaderContacts logViewerRef={logViewerRef} />
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>
@@ -140,9 +143,9 @@ function App() {
 
           {/* ====FILA==== */}
           <ResizablePanel defaultSize={50}>
-            <div className="h-full p-4">
+            <div className="h-full">
               {/* Componente de carga de logs */}
-              <LoaderLogs />
+              <LoaderLogs ref={logViewerRef} />
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>
