@@ -101,49 +101,9 @@ export function LoaderConfigs() {
                 <CardTitle>Payload: {config.config.endpoint}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 text-sm">
-                <ReadOnlyField label="Título" value={config.payload.title} />
-                <ReadOnlyField
-                  label="Descripción"
-                  value={config.payload.description}
-                />
-                <ReadOnlyField
-                  label="Texto del Botón"
-                  value={config.payload.buttonText}
-                />
-                <ReadOnlyField
-                  label="Texto de Pie"
-                  value={config.payload.footerText}
-                />
-                <ReadOnlyField 
-                    label="Retraso (ms)" 
-                    value={config.payload.delay} 
-                />
-                {config.payload.sections &&
-                  config.payload.sections.map((section, index) => (
-                    <div key={index} className="space-y-2">
-                      <h4 className="font-medium">Sección {index + 1}</h4>
-                      <ReadOnlyField
-                        label="Título de la Sección"
-                        value={section.title}
-                      />
-                      {section.rows &&
-                        section.rows.map((row, rowIndex) => (
-                          <div key={rowIndex} className="space-y-2">
-                            <h5 className="font-medium">
-                              Fila {rowIndex + 1}
-                            </h5>
-                            <ReadOnlyField
-                              label="Título de la Fila"
-                              value={row.title}
-                            />
-                            <ReadOnlyField
-                                label="Descripción de la Fila"
-                                value={row.description}
-                            />
-                            </div>
-                        ))}
-                    </div>
-                  ))}
+                <pre className="whitespace-pre-wrap break-all">
+                  {JSON.stringify(config.payload, null, 2)}
+                </pre>
               </CardContent>
             </Card>
           </div>
