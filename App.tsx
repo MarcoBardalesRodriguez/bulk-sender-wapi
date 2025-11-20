@@ -74,16 +74,16 @@
 
 
 
-import { LoaderContacts } from "./components/LoaderContacts";
-import { LoaderWorkers } from "./components/LoaderWorkers";
-import { LoaderConfigs } from "./components/LoaderConfigs";
+import { LoaderContacts } from "./components/ComponentLoaderContacts";
+import { LoaderWorkers } from "./components/ComponentLoaderWorkers";
+import { LoaderConfigs } from "./components/ComponentLoaderConfigs";
+import { LoaderLogs } from "./components/ComponentLoaderLogs";
 
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
-import { LoaderLogs } from "./components/LoaderLogs";
 
 function App() {
   return (
