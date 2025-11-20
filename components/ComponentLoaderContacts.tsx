@@ -1,12 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { db, resetContactsTable } from "@/db";
 import { Contact } from "@/types";
 import { getContactsFromCSV } from "@/services/csvReaderService";
 import { LogViewerHandle } from "@/components/LogViewer";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 
 // Define specific color types for better type safety and clarity
 interface Logger {
@@ -19,7 +28,7 @@ interface LoaderContactsProps {
 }
 
 export function LoaderContacts({ logViewerRef }: LoaderContactsProps) {
-  const [localLoger, setLocalLogger] = useState<Logger[]>([]);
+  const contacts = useLiveQuery(() => db.contacts.toArray()) || [];
 
   async function addContact(contact: Contact) {
     const { number, status } = contact;
@@ -78,16 +87,24 @@ export function LoaderContacts({ logViewerRef }: LoaderContactsProps) {
       <Button onClick={resetContactsTable}>
         Reset Contacts
       </Button>
-      {/* Applied dark background and adjusted padding for better log readability */}
-      <ScrollArea className="h-full w-full rounded-md border bg-gray-100 p-4">
+      <Table>
+        <TableCaption>Contacts from DB</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Numero</TableHead>
+            <TableHead>Estado</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {contacts.map((contact) => (
+            <TableRow key={contact.number}>
+              <TableCell>{contact.number}</TableCell>
+              <TableCell>{contact.status}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
 
-        <br />
-        <br />
-        <br />
-        <br />
-        <br />
-        <br />
-      </ScrollArea>
     </div>
   );
 }
