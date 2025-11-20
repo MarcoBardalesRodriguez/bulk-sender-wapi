@@ -108,6 +108,12 @@ export function LoaderWorkers() {
             <span className="font-mono text-xs">{log.message}</span>
           </div>
         ))}
+        <br />
+        <br />
+        <br />
+        <br />
+        <br />
+        <br />
       </ScrollArea>
     </div>
   );
