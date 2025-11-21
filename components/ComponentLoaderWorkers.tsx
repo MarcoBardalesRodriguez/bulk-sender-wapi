@@ -96,23 +96,23 @@ export function LoaderWorkers({ logViewerRef }: LoaderWorkersProps) {
         <TableCaption>Workers from DB</TableCaption>
         <TableHeader>
           <TableRow>
+            <TableHead>Status</TableHead>
             <TableHead>Activo</TableHead>
             <TableHead>Instancia</TableHead>
             <TableHead>Key</TableHead>
             <TableHead>Server</TableHead>
             <TableHead>Entrenamiento</TableHead>
-            <TableHead>Status</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {workers.map((worker) => (
             <TableRow key={worker.instancia}>
+              <TableCell>{worker.status}</TableCell>
               <TableCell>{worker.activo ? "Sí" : "No"}</TableCell>
               <TableCell className="font-medium">{worker.instancia}</TableCell>
               <TableCell>{worker.key}</TableCell>
               <TableCell>{worker.server}</TableCell>
               <TableCell>{worker.entrenamiento ? "Sí" : "No"}</TableCell>
-              <TableCell>{worker.status}</TableCell>
             </TableRow>
           ))}
         </TableBody>
