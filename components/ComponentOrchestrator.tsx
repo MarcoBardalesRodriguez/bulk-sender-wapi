@@ -18,6 +18,7 @@ import { getWorkersFromCSV } from "@/services/csvReaderService";
 import { useLiveQuery } from "dexie-react-hooks";
 import { LogViewerHandle } from "@/components/LogViewer";
 import { Button } from "./ui/button";
+import { ScrollArea } from "@radix-ui/react-scroll-area";
 
 interface LoaderContactsProps {
   logViewerRef: React.RefObject<LogViewerHandle>;
@@ -112,13 +113,13 @@ export function Orchestrator({ logViewerRef }: LoaderContactsProps) {
               message: `Contacto ${contact.number} validado: ${result.exists}`,
             });
             // Actualizar estado del contacto según el resultado
-            contact.status = result.exists ? "valido" : "invalido";
-            db.contacts.update(contact.number, { status: contact.status })
+            const newStatus = result.exists ? "valido" : "invalido";
+            db.contacts.update(contact.number, { status: newStatus })
             .then(function (updated) {
                 if (updated)
                     logViewerRef.current?.addLog({
                       codeColor: "info",
-                      message: `Contacto ${contact.number} status actualizado a ${contact.status}`,
+                      message: `Contacto ${contact.number} status actualizado a ${newStatus}`,
                     });
                 else
                   logViewerRef.current?.addLog({
@@ -158,12 +159,13 @@ export function Orchestrator({ logViewerRef }: LoaderContactsProps) {
               message: `Mensaje enviado al contacto ${contact.number}: ${result.success}`,
             });
             // Actualizar estado del contacto según el resultado
-            db.contacts.update(contact.number, { status: contact.status })
+            const newStatus = result.success ? "enviado" : "fallo_envio";
+            db.contacts.update(contact.number, { status: newStatus })
             .then(function (updated) {
                 if (updated)
                     logViewerRef.current?.addLog({
                       codeColor: "info",
-                      message: `Contacto ${contact.number} status actualizado a ${contact.status}`,
+                      message: `Contacto ${contact.number} status actualizado a ${newStatus}`,
                     });
                 else
                   logViewerRef.current?.addLog({
@@ -171,7 +173,6 @@ export function Orchestrator({ logViewerRef }: LoaderContactsProps) {
                     message: `Nothing was updated - there was no contact with primary key: ${contact.number}`,
                   });
               });
-            contact.status = result.success ? "enviado" : "fallo_envio";
           } catch (error) {
             logViewerRef.current?.addLog({
               codeColor: "red",
@@ -192,18 +193,9 @@ export function Orchestrator({ logViewerRef }: LoaderContactsProps) {
     loadConfig();
   }, []);
 
-
-
-
-// muestra de proceso en interfaz
-// consulta que obtiene todos los que estan en pendiente o enviando - ok
-// mantiene en ui los que tienen error y va quitando poco a poco segun procesa cada worker
-
   return (
-    <>
+    <ScrollArea className="h-full w-full">
       <Button onClick={orchestrateProcess}>Iniciar Proceso</Button>
-
-      {/* Mostrar un pequeno cubo de color por cada contacto, el color dependera del estado */}
       <div>
         {/* {Object.entries(processAssignments).map(([workerId, contacts]) => (
           <div key={workerId}>
@@ -223,7 +215,7 @@ export function Orchestrator({ logViewerRef }: LoaderContactsProps) {
             />
         ))}
       </div>
-    </>
+    </ScrollArea>
   );
 };
 
