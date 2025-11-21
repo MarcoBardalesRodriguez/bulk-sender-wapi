@@ -75,11 +75,12 @@
 
 
 import React, { useRef } from 'react';
-import { LoaderContacts } from "./components/ComponentLoaderContacts";
-import { LoaderWorkers } from "./components/ComponentLoaderWorkers";
-import { LoaderConfigs } from "./components/ComponentLoaderConfigs";
-import { LoaderLogs } from "./components/ComponentLoaderLogs";
-import { LogViewerHandle } from './components/LogViewer';
+import { LoaderContacts } from "@/components/ComponentLoaderContacts";
+import { LoaderWorkers } from "@/components/ComponentLoaderWorkers";
+import { LoaderConfigs } from "@/components/ComponentLoaderConfigs";
+import { Orchestrator } from '@/components/ComponentOrchestrator';
+import { LoaderLogs } from "@/components/ComponentLoaderLogs";
+import { LogViewerHandle } from '@/components/LogViewer';
 import {
   ResizableHandle,
   ResizablePanel,
@@ -122,8 +123,8 @@ function App() {
       {/* ====COLUMNA==== */}
       <ResizablePanel defaultSize={50}>
         <div className="h-full p-4">
-
-
+          {/* Componente Orquestador */}
+          <Orchestrator logViewerRef={logViewerRef} />
         </div>
       </ResizablePanel>
       <ResizableHandle />
