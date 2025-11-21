@@ -1,2 +1,2 @@
-instancia,key,server,entrenamiento,activo
-i51908885481,AE3011B66576-4554-813A-D455A6AA8861,https://wapi.lot-plus.com/,False,True
+instancia,key,server,entrenamiento,activo,status
+i51908885481,AE3011B66576-4554-813A-D455A6AA8861,https://wapi.lot-plus.com/,False,True,libre

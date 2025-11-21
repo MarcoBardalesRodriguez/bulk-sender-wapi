@@ -11,12 +11,15 @@ export interface Contact {
   status: ContactStatus;
 }
 
+export type WorkerStatus = 'libre' | 'ocupado' | 'desconectado';
+
 export interface Worker {
   instancia: string;
   key: string;
   server: string;
   entrenamiento: boolean;
   activo: boolean;
+  status: WorkerStatus;
 }
 
 

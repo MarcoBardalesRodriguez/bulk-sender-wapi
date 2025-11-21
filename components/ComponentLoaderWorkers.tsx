@@ -32,7 +32,7 @@ export function LoaderWorkers({ logViewerRef }: LoaderWorkersProps) {
   const workers = useLiveQuery(() => db.workers.toArray()) || [];
 
   async function addWorker(worker: Worker) {
-    const { instancia, key, server, entrenamiento, activo } = worker;
+    const { instancia, key, server, entrenamiento, activo, status } = worker;
     try {
       const identifier = await db.workers.add({
         instancia,
@@ -40,6 +40,7 @@ export function LoaderWorkers({ logViewerRef }: LoaderWorkersProps) {
         server,
         entrenamiento,
         activo,
+        status,
       });
 
       logViewerRef.current?.addLog({
@@ -100,6 +101,7 @@ export function LoaderWorkers({ logViewerRef }: LoaderWorkersProps) {
             <TableHead>Key</TableHead>
             <TableHead>Server</TableHead>
             <TableHead>Entrenamiento</TableHead>
+            <TableHead>Status</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -110,6 +112,7 @@ export function LoaderWorkers({ logViewerRef }: LoaderWorkersProps) {
               <TableCell>{worker.key}</TableCell>
               <TableCell>{worker.server}</TableCell>
               <TableCell>{worker.entrenamiento ? "Sí" : "No"}</TableCell>
+              <TableCell>{worker.status}</TableCell>
             </TableRow>
           ))}
         </TableBody>

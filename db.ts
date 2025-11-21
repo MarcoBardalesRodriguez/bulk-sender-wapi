@@ -16,7 +16,7 @@ const db = new Dexie("Database") as Dexie & {
 // Schema declaration:
 db.version(1).stores({
   contacts: "number, status", // primary key "number" (for the runtime!)
-  workers: "instancia, key, server, entrenamiento, activo"
+  workers: "instancia, key, server, entrenamiento, activo, status"
 })
 
 // clean db for testing purposes
