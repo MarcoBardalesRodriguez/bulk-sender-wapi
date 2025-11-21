@@ -51,7 +51,7 @@ export function LoaderConfigs() {
 
   return (
     <div className="h-full flex flex-col gap-4 min-h-0">
-      <h3 className="font-semibold">Carga de Configuraciones</h3>
+      <h3 className="font-semibold">Configuraciones</h3>
       <Button variant="outline" onClick={loadConfig}>
         Cargar
       </Button>
