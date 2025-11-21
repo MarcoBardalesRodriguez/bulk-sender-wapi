@@ -8,6 +8,7 @@ import {
   ProcessStats,
   ProcessStatus,
   Worker,
+  WorkerStatus,
   JSONProcessConfig,
 } from "@/types";
 import { db } from "@/db";
@@ -68,6 +69,17 @@ export function Orchestrator({ logViewerRef }: LoaderContactsProps) {
     setConfig(fetchedConfig);
   };
 
+  const updateWorkerStatus = async (
+    workerId: string,
+    status: WorkerStatus
+  ) => {
+    await db.workers.update(workerId, { status });
+    logViewerRef.current?.addLog({
+      codeColor: "info",
+      message: `Worker ${workerId} status actualizado a ${status}`,
+    });
+  };
+
   const orchestrateProcess = async () => {
     if (!config) {
       logViewerRef.current?.addLog({
@@ -76,117 +88,98 @@ export function Orchestrator({ logViewerRef }: LoaderContactsProps) {
       });
       return;
     }
-    // Retirar workers inactivos y contactos ya procesados
+
     const WorkersActive = workers.filter((worker) => worker.activo);
-    const ContactsPending = contactsToProcess.filter(
-      (contact) => contact.status === "pendiente"
-    );
-
-    // Definir numero de workers y numero de contactos a procesar
-    const countWorkers = WorkersActive.length;
-    const countContacts = ContactsPending.length;
-
-    const countContactsPerWorker = Math.ceil(countContacts / countWorkers);
-
-    // Crear los arrays de asignacion
-    const processAssignments: Record<string, Contact[]> = {};
-
-    WorkersActive.forEach((worker, index) => {
-      const start = index * countContactsPerWorker;
-      const end = start + countContactsPerWorker;
-      processAssignments[worker.instancia] = ContactsPending.slice(start, end);
-    });
-
-    if (config.config.mode === "Validación") {
-      logViewerRef.current?.addLog({
-        codeColor: "info",
-        message: "Iniciando proceso de validación de contactos...",
-      });
-      // Lógica para validación de contactos
-      for (const worker of WorkersActive) {
-        const assignedContacts = processAssignments[worker.instancia] || [];
-        for (const contact of assignedContacts) {
-          try {
-            const result = await validateContact(worker, contact.number);
-            logViewerRef.current?.addLog({
-              codeColor: "green",
-              message: `Contacto ${contact.number} validado: ${result.exists}`,
-            });
-            // Actualizar estado del contacto según el resultado
-            const newStatus = result.exists ? "valido" : "invalido";
-            db.contacts.update(contact.number, { status: newStatus })
-            .then(function (updated) {
-                if (updated)
-                    logViewerRef.current?.addLog({
-                      codeColor: "info",
-                      message: `Contacto ${contact.number} status actualizado a ${newStatus}`,
-                    });
-                else
-                  logViewerRef.current?.addLog({
-                    codeColor: "info",
-                    message: `Nothing was updated - there was no contact with primary key: ${contact.number}`,
-                  });
-              });
-          } catch (error) {
-            logViewerRef.current?.addLog({
-              codeColor: "red",
-              message: `Error validando contacto ${contact.number} con worker ${worker.instancia}: ${error}`,
-            });
-          }
-        }
-      }
-    } else if (config.config.mode === "Envío") {
-      logViewerRef.current?.addLog({
-        codeColor: "info",
-        message: "Iniciando proceso de envío de mensajes...",
-      });
-      // Lógica para envío de mensajes
-      for (const worker of WorkersActive) {
-        const assignedContacts = processAssignments[worker.instancia] || [];
-        for (const contact of assignedContacts) {
-          try {
-            const payload = {
-              ...config.payload,
-              number: contact.number,
-            };
-            const result = await sendPayload(
-              worker,
-              config.config.endpoint,
-              payload
-            );
-            logViewerRef.current?.addLog({
-              codeColor: "green",
-              message: `Mensaje enviado al contacto ${contact.number}: ${result.success}`,
-            });
-            // Actualizar estado del contacto según el resultado
-            const newStatus = result.success ? "enviado" : "fallo_envio";
-            db.contacts.update(contact.number, { status: newStatus })
-            .then(function (updated) {
-                if (updated)
-                    logViewerRef.current?.addLog({
-                      codeColor: "info",
-                      message: `Contacto ${contact.number} status actualizado a ${newStatus}`,
-                    });
-                else
-                  logViewerRef.current?.addLog({
-                    codeColor: "info",
-                    message: `Nothing was updated - there was no contact with primary key: ${contact.number}`,
-                  });
-              });
-          } catch (error) {
-            logViewerRef.current?.addLog({
-              codeColor: "red",
-              message: `Error enviando mensaje al contacto ${contact.number} con worker ${worker.instancia}: ${error}`,
-            });
-          }
-        }
-      }
-    } else {
+    if (WorkersActive.length === 0) {
       logViewerRef.current?.addLog({
         codeColor: "red",
-        message: `Modo de proceso desconocido: ${config.config.mode}`,
+        message: "No hay workers activos para iniciar el proceso.",
       });
+      return;
     }
+
+    logViewerRef.current?.addLog({
+      codeColor: "info",
+      message: `Iniciando proceso en modo "${config.config.mode}" con ${WorkersActive.length} workers.`,
+    });
+
+    const workerPromises = WorkersActive.map((worker) =>
+      processContactsForWorker(worker, config)
+    );
+
+    await Promise.all(workerPromises);
+
+    logViewerRef.current?.addLog({
+      codeColor: "green",
+      message: "Todos los workers han finalizado sus tareas.",
+    });
+  };
+
+  const processContactsForWorker = async (
+    worker: Worker,
+    config: JSONProcessConfig
+  ) => {
+    await updateWorkerStatus(worker.instancia, "ocupado");
+
+    while (true) {
+      let contactToProcess: Contact | undefined;
+
+      // Transacción atómica para reclamar un contacto
+      await db.transaction("rw", db.contacts, async () => {
+        const pendingContact = await db.contacts
+          .where("status")
+          .equals("pendiente")
+          .first();
+
+        if (pendingContact) {
+          await db.contacts.update(pendingContact.number, {
+            status: "enviando",
+          });
+          contactToProcess = { ...pendingContact, status: "enviando" };
+        }
+      });
+
+      if (!contactToProcess) {
+        logViewerRef.current?.addLog({
+          codeColor: "yellow",
+          message: `Worker ${worker.instancia} no encontró más contactos pendientes.`,
+        });
+        break; // Salir del bucle si no hay más contactos
+      }
+
+      const { number } = contactToProcess;
+
+      try {
+        if (config.config.mode === "Validación") {
+          const result = await validateContact(worker, number);
+          const newStatus: ContactStatus = result.exists ? "valido" : "invalido";
+          await db.contacts.update(number, { status: newStatus });
+          logViewerRef.current?.addLog({
+            codeColor: "green",
+            message: `Worker ${worker.instancia}: Contacto ${number} validado como ${newStatus}.`,
+          });
+        } else if (config.config.mode === "Envío") {
+          const payload = { ...config.payload, number };
+          const result = await sendPayload(worker, config.config.endpoint, payload);
+          const newStatus: ContactStatus = result.success ? "enviado" : "fallo_envio";
+          await db.contacts.update(number, { status: newStatus });
+          logViewerRef.current?.addLog({
+            codeColor: "green",
+            message: `Worker ${worker.instancia}: Mensaje a ${number} resultó en ${newStatus}.`,
+          });
+        }
+      } catch (error) {
+        const newStatus: ContactStatus = "fallo_envio";
+        await db.contacts.update(number, { status: newStatus });
+        logViewerRef.current?.addLog({
+          codeColor: "red",
+          message: `Error procesando contacto ${number} con worker ${worker.instancia}: ${error}`,
+        });
+        // Considerar si se debe reintentar o manejar el fallo del worker
+      }
+    }
+
+    await updateWorkerStatus(worker.instancia, "libre");
   };
 
   useEffect(() => {
