@@ -4,17 +4,24 @@ export const validateContact = async (
   worker: Worker,
   contactNumber: string
 ): Promise<{ exists: boolean }> => {
-  console.log(`Validating ${contactNumber} with worker ${worker.instancia} at ${worker.server}`);
-  // const response = await fetch(`${worker.url_base}/contacts/check-number`, {
-  //   method: 'POST',
-  //   headers: { 'apikey': worker.api_key, 'Content-Type': 'application/json' },
-  //   body: JSON.stringify({ number: contactNumber })
-  // });
-  // if (!response.ok) throw new Error('Validation failed');
-  // const result = await response.json();
-  // return { exists: result.exists };
+  // Asegurarse de que la URL sea absoluta
+  let serverUrl = worker.server;
+  if (!serverUrl.startsWith('http://') && !serverUrl.startsWith('https://')) {
+    serverUrl = `https://${serverUrl}`;
+  }
 
-  return { exists: Math.random() > 0.15 };
+  const response = await fetch(`${serverUrl}/chat/fetchProfile/${worker.instancia}`, {
+    method: 'POST',
+    headers: { 'apikey': worker.key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ number: contactNumber })
+  });
+  if (!response.ok) throw new Error('Validation failed');
+  const result = await response.json();
+
+  if (result && typeof result.numberExists === 'boolean')
+    return { exists: true };
+  else
+    return { exists: false };
 };
 
 
