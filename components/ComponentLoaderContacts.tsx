@@ -78,6 +78,24 @@ export function LoaderContacts({ logViewerRef }: LoaderContactsProps) {
     }
   }
 
+  function downloadContactsCSV() {
+    const headers = ["number", "status"];
+    const rows = contacts.map(contact => [contact.number, contact.status]);
+
+    let csvContent = "data:text/csv;charset=utf-8," 
+      + headers.join(",") + "\n"
+      + rows.map(e => e.join(",")).join("\n");
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", "contacts.csv");
+    document.body.appendChild(link); // Required for FF
+
+    link.click();
+    document.body.removeChild(link);
+  }
+
   return (
     <div className="flex flex-col gap-4 h-full">
       <h3 className="font-semibold">Carga de Contactos</h3>
@@ -105,6 +123,7 @@ export function LoaderContacts({ logViewerRef }: LoaderContactsProps) {
         </TableBody>
       </Table>
 
+      <Button onClick={downloadContactsCSV}>Descargar en CSV</Button>
     </div>
   );
 }
